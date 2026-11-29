@@ -6,7 +6,7 @@ DB_PATH = os.path.join(BASE_DIR, "brain_db.json")
 WS_ROOT = os.path.join(BASE_DIR, "_workspaces")
 os.makedirs(WS_ROOT, exist_ok=True)
 DEFAULT_DB = {"working": [], "episodic": [], "semantic": [], "procedural": [], "project": []}
-PRO_MODELS = ("gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
+PRO_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
 
 def load_db():
     try:
@@ -89,7 +89,7 @@ def call_gemini_once(session, key, sys_p, prompt, temp=0.2, mdl_list=PRO_MODELS,
     for ak in keys:
         if ak.startswith(("gsk_", "sk-or-")):
             url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-            mdls = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
+            mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b") if ak.startswith("gsk_") else ("openrouter/free",)
             for m in mdls:
                 try:
                     r = session.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": m, "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": prompt}], "temperature": temp, "max_tokens": 4096}, timeout=(8, 60))

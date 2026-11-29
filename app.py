@@ -106,7 +106,7 @@ def stream_gemini(key, sys_p, msg, hist, img):
     parts.append({"text": f"{ht}\nUser: {msg}" if ht else msg})
     body = {"system_instruction": {"parts": [{"text": sys_p}]}, "contents": [{"role": "user", "parts": parts}], "generationConfig": {"maxOutputTokens": 700}}
     code = 0
-    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash-lite"):
+    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(5, 25))
             code = r.status_code
@@ -269,7 +269,7 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     else: contents.append({"role": "user", "parts": parts})
     body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.4}}
     lc, le = 0, ""
-    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash-lite"):
+    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(6, 45))
             r.encoding = "utf-8"; lc = r.status_code
@@ -300,7 +300,7 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
 
 def _stream_openai_compat(ak, sys_p, msg, hist):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdl = "llama-3.3-70b-versatile" if ak.startswith("gsk_") else "openrouter/free"
+    mdl = "openai/gpt-oss-120b" if ak.startswith("gsk_") else "openrouter/free"
     msgs = [{"role": "system", "content": sys_p}]
     for h in (hist or [])[-12:]:
         if isinstance(h, dict) and (h.get("text") or h.get("content")):
@@ -353,7 +353,7 @@ def api_upload_media():
         tp = os.path.join(UPLOAD_TMP, f"{lid}_{os.path.basename(on)}")
         f.save(tp); sz = os.path.getsize(tp)
         uri, gname = "", ""
-        ai_ks = [x for x in _bc.split_keys(ck) if x.startswith("AIza")]
+        ai_ks = [x for x in _bc.split_keys(ck) if x.startswith(("AIza","AQ."))]
         if ai_ks:
             ck_up = ai_ks[0]
             try:
