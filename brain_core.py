@@ -6,7 +6,7 @@ DB_PATH = os.path.join(BASE_DIR, "brain_db.json")
 WS_ROOT = os.path.join(BASE_DIR, "_workspaces")
 os.makedirs(WS_ROOT, exist_ok=True)
 DEFAULT_DB = {"working": [], "episodic": [], "semantic": [], "procedural": [], "project": []}
-PRO_MODELS = ("gemini-3-flash-preview", "gemini-3.6-flash", "gemini-2.5-pro", "gemini-3.5-flash-lite")
+PRO_MODELS = ("gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
 
 def load_db():
     try:
@@ -80,19 +80,28 @@ def verify_python_blocks(text):
     return (len(errs) == 0), "; ".join(errs)
 
 def split_keys(raw):
-    return [k.strip() for k in re.split(r'[,;\s]+', raw or "") if k.strip().startswith(("AIza", "AQ."))]
+    return [k.strip() for k in re.split(r'[,;\s]+', raw or "") if k.strip().startswith(("AIza", "AQ.", "gsk_", "sk-or-"))]
 
 def call_gemini_once(session, key, sys_p, prompt, temp=0.2, mdl_list=PRO_MODELS, use_search=False):
     keys = split_keys(key)
     if not keys: return "", "Chưa có Key hợp lệ"
-    base_body = {
-        "systemInstruction": {"parts": [{"text": sys_p}]},
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 8192, "temperature": temp}
-    }
     last_err = ""
     for ak in keys:
-        hit_429 = False
+        if ak.startswith(("gsk_", "sk-or-")):
+            url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
+            mdls = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
+            for m in mdls:
+                try:
+                    r = session.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": m, "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": prompt}], "temperature": temp, "max_tokens": 4096}, timeout=(8, 60))
+                    if r.status_code == 200:
+                        txt = (((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                        if txt: return txt, m
+                    last_err = f"{m} HTTP {r.status_code}: {r.text[:100]}"
+                    if r.status_code in (401, 403): break
+                except Exception as e:
+                    last_err = f"{m}: {e}"
+            continue
+        base_body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 8192, "temperature": temp}}
         for mdl in mdl_list:
             for try_search in ([True, False] if use_search else [False]):
                 body = dict(base_body)
@@ -105,19 +114,12 @@ def call_gemini_once(session, key, sys_p, prompt, temp=0.2, mdl_list=PRO_MODELS,
                         if txt.strip(): return txt.strip(), mdl
                     else:
                         last_err = f"{mdl} HTTP {r.status_code}: {r.text[:120]}"
-                        if r.status_code == 429:
-                            hit_429 = True
-                            break
                         if r.status_code in (401, 403): break
                         if r.status_code == 400 and try_search: continue
                         break
                 except Exception as e:
-                    last_err = f"{mdl}: {e}"
-                    break
-            pass
-    if "429" in last_err:
-        last_err = "Hết lượt gọi miễn phí (429). Đợi 1-2 phút hoặc thêm Key dự phòng vào AI_CHAT_KEY (Key1,Key2)."
-    return "", last_err or "Không gọi được model"
+                    last_err = f"{mdl}: {e}"; break
+    return "", last_err or "Không gọi được AI"
 
 def parse_project_files(text):
     files = {}

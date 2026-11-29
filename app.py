@@ -106,7 +106,7 @@ def stream_gemini(key, sys_p, msg, hist, img):
     parts.append({"text": f"{ht}\nUser: {msg}" if ht else msg})
     body = {"system_instruction": {"parts": [{"text": sys_p}]}, "contents": [{"role": "user", "parts": parts}], "generationConfig": {"maxOutputTokens": 700}}
     code = 0
-    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash"):
+    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash-lite"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(5, 25))
             code = r.status_code
@@ -269,7 +269,7 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     else: contents.append({"role": "user", "parts": parts})
     body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.4}}
     lc, le = 0, ""
-    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash"):
+    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash-lite"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(6, 45))
             r.encoding = "utf-8"; lc = r.status_code
@@ -298,21 +298,40 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
         except Exception as e: le = str(e)
     yield f"__ERR__:Gemini HTTP {lc} {le}".strip()
 
+def _stream_openai_compat(ak, sys_p, msg, hist):
+    url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
+    mdl = "llama-3.3-70b-versatile" if ak.startswith("gsk_") else "openrouter/free"
+    msgs = [{"role": "system", "content": sys_p}]
+    for h in (hist or [])[-12:]:
+        if isinstance(h, dict) and (h.get("text") or h.get("content")):
+            msgs.append({"role": "assistant" if h.get("role") in ("assistant","model","bot","ai") else "user", "content": (h.get("text") or h.get("content"))})
+    msgs.append({"role": "user", "content": msg or "Alo"})
+    try:
+        r = SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.4, "stream": True}, stream=True, timeout=(8, 45))
+        if r.status_code != 200: yield f"__ERR__:{mdl} HTTP {r.status_code}"; return
+        for rb in r.iter_lines(chunk_size=1, decode_unicode=False):
+            if not rb: continue
+            raw = rb.decode("utf-8", errors="replace")
+            if not raw.startswith("data:"): continue
+            pl = raw[5:].strip()
+            if pl == "[DONE]": break
+            try:
+                t = (((json.loads(pl).get("choices") or [{}])[0].get("delta") or {}).get("content") or "")
+                if t: yield t
+            except Exception: pass
+    except Exception as e: yield f"__ERR__:{e}"
+
 def stream_gemini_mm(key, sys_p, msg, hist, img, media_files):
     ks = _bc.split_keys(key) or [key]
     last_e = ""
     for ak in ks:
         got_c = False
-        for c in _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files):
-            if c.startswith("__ERR__:"):
-                last_e = c
-                break
-            got_c = True
-            yield c
-        if got_c:
-            return
-    if last_e:
-        yield last_e
+        it = _stream_openai_compat(ak, sys_p, msg, hist) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
+        for c in it:
+            if c.startswith("__ERR__:"): last_e = c; break
+            got_c = True; yield c
+        if got_c: return
+    if last_e: yield last_e
 
 @app.route("/api/upload-media", methods=["POST"])
 def api_upload_media():
@@ -378,7 +397,7 @@ def api_chat_stream():
     def gen():
         yield sse({"intent": intent})
         got, err, full = False, "", ""
-        if (pro_mode or _bc.is_project_build(msg) or _bc.is_research_learn(msg) or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and _bc.split_keys(ck):
+        if (pro_mode or _bc.is_project_build(msg) or _bc.is_research_learn(msg) or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
             _, rname, rtemp = _bc.classify_role(msg, False)
             yield sse({"chunk": f"🧠 [{rname} + Verifier]\n\n"})
             ans, ok_py, py_err = _bc.run_verified_pipeline(SESSION, ck, msg, SMART_BRAIN_PROMPT, rname, rtemp)
