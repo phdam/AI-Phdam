@@ -244,7 +244,7 @@ def build_smart_sys(intent, sk, media_files, has_img, hist, msg):
         if any(m.startswith("audio/") for m in mimes): ex.append("- Âm thanh/MP3: Nêu rõ nhạc cụ chính/phụ, giai điệu/BPM/cảm xúc/thể loại, cấu trúc theo mốc MM:SS.")
         if any(m.startswith(("image/", "video/")) for m in mimes) or len(mimes) > 1: ex.append("- Nhiều Ảnh/Video kỹ thuật: Đọc nhãn số/màu dây/thiết bị từng tệp -> xâu chuỗi đối chiếu chéo -> kết luận rõ; thiếu góc quay thì báo rõ.")
         base += "\n".join(ex)
-    base += "\n[KỸ NĂNG DỊCH THUẬT & TÀI LIỆU]: Tự động nhận diện và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên, đúng ngữ cảnh; đọc, tóm tắt và phân tích tài liệu nước ngoài khi có tệp đính kèm."
+    base += "\n[KỸ NĂNG DỊCH THUẬT & TÀI LIỆU]: Tự động nhận diện và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên, đúng ngữ cảnh; đọc, tóm tắt và phân tích tài liệu nước ngoài khi có tệp đính kèm. Tuyệt đối không bịa đặt hay hứa tự chạy remove.bg, Canva, Photoshop để sửa/ghép ảnh."
     return base
 def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     contents = []
@@ -325,7 +325,7 @@ def _ocr_bytes(raw_bytes, filename="img.jpg", mime="image/jpeg"):
         txt = "\n".join((x.get("ParsedText") or "").strip() for x in res).strip()
         if txt: return txt
         em = j.get("ErrorMessage") or j.get("ErrorDetails") or ""
-        return f"[OCR chưa đọc được chữ: {em}]" if em else "[Ảnh không có chữ rõ để nhận diện]"
+        return f"[OCR chưa đọc được chữ: {em}]" if em else "[Ảnh đính kèm đã nhận, không có chữ văn bản. Nếu người dùng muốn sửa/tách/ghép nền ảnh, hãy nói thẳng bản miễn phí chỉ có bộ lọc màu & tạo video ngay dưới khung chat, muốn AI ghép nền tự động phải có Key Fal.ai trả phí — TUYỆT ĐỐI KHÔNG hứa dùng remove.bg/Canva hay bảo gửi lại ảnh.]"
     except Exception as e:
         return f"[Lỗi OCR: {e}]"
 
