@@ -23,6 +23,14 @@
 .dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.ds{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bd)}.ds h4{margin:0 0 7px;font-size:.8rem;color:#1d4ed8;text-transform:uppercase}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:5px 10px;border-radius:999px;border:1px solid var(--bd);background:var(--p2);color:var(--txt);font-size:.8rem;cursor:pointer}.chip.active{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
 .drw select,.drw input{width:100%;padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--p);color:var(--txt);font-size:.84rem;margin-bottom:7px}
+
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+.app{height:100%;max-height:100dvh;overflow:hidden}
+.top{height:46px;padding:0 8px}
+.feed{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.comp{padding:6px 8px}
+.bar{display:flex;align-items:flex-end;gap:6px}
+#txt{flex:1;min-width:0;min-height:38px;max-height:110px}
 </style></head><body>
 <div class="bk" id="bk"></div>
 <aside class="drw" id="drw">
@@ -44,10 +52,10 @@
 <!-- EXTRA_MENU_END --><div class="ds"><h4>Lưu trữ Google Drive</h4><a class="ibtn" href="/api/export-installer" download="CaiDat-AI-Phdam.txt" style="display:block;text-align:center;text-decoration:none">Tải File Cài Đặt (Lưu Drive)</a></div>
 </aside>
 <div class="app">
-  <header class="top"><button class="ibtn" id="bMenu">&#9776; Menu</button><div class="brand"><span class="dot {{ 'on' if has_key else '' }}" id="aiDot"></span>AI-Phdam Studio</div><button class="ibtn" id="bNew">+ Mới</button></header>
+  <header class="top"><button class="ibtn" id="bMenu">&#9776; Menu</button><div class="brand"><span class="dot {{ 'on' if has_key else '' }}" id="aiDot"></span>AI-Phdam</div><div style="display:flex;gap:5px;align-items:center"><label class="ibtn" id="bCam" for="camIn">📷 Cam</label><button class="ibtn" id="bNew">+ Mới</button></div></header>
   <main class="feed" id="feed"><div class="wel" id="wel"><h2>Chào ngày mới!</h2><p>Bạn cần mình giúp gì hôm nay?</p></div></main>
   <div class="comp"><div class="pbar" id="pbar"><img id="pImg"><button class="ibtn" id="bRmImg">Xóa ảnh</button></div>
-    <div id="mStrip" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:center;font-size:.78rem"></div><div class="bar"><input type="file" id="fIn" multiple accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.csv,.md,.html,.json" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bImg" for="fIn">+ Tệp</label><input type="file" id="camIn" accept="image/*" capture="environment" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bCam" for="camIn">📷 Cam</label><button type="button" id="proBtn" title="Chế độ Chuyên gia (Multi-Agent + Kiểm chứng)" style="border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:10px;padding:7px 9px;font-size:.82rem;cursor:pointer;flex-shrink:0">🧠</button><textarea id="txt" rows="1" placeholder="Nhắn yêu cầu của bạn..."></textarea><button class="sbtn" id="bSend">Gửi</button></div>
+    <div id="mStrip" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:center;font-size:.78rem"></div><div class="bar"><input type="file" id="fIn" multiple accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.csv,.md,.html,.json" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bImg" for="fIn">+ Tệp</label><input type="file" id="camIn" accept="image/*" capture="environment" style="position:fixed;top:-999px;opacity:0"><button type="button" id="proBtn" title="Chế độ Chuyên gia (Multi-Agent + Kiểm chứng)" style="display:none;border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:10px;padding:7px 9px;font-size:.82rem;cursor:pointer;flex-shrink:0">🧠</button><textarea id="txt" rows="1" placeholder="Nhắn yêu cầu của bạn..."></textarea><button class="sbtn" id="bSend">Gửi</button></div>
   </div>
 </div>
 <script>
@@ -144,7 +152,7 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(
   const bStat = document.getElementById("brainStat"), bList = document.getElementById("brainList");
   const bTeach = document.getElementById("bTeachSkill"), bSync = document.getElementById("bSyncNow"), bView = document.getElementById("bBrainView"), bClr = document.getElementById("bBrainClr");
 
-  function syncProUI(){
+  function syncProUI(){window._proMode=false;
     if(!proBtn) return;
     proBtn.style.background = window._proMode ? "#2563eb" : "#f1f5f9";
     proBtn.style.color = window._proMode ? "#fff" : "#475569";
