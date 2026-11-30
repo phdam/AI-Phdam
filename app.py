@@ -299,11 +299,40 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
         except Exception as e: le = str(e)
     yield f"__ERR__:Gemini HTTP {lc} {le}".strip()
 
-def _extract_doc_text(media_files):
-    if not media_files: return ""
-    import zipfile, xml.etree.ElementTree as ET
-    chunks = []
-    for m in media_files:
+def _ocr_bytes(raw_bytes, filename="img.jpg", mime="image/jpeg"):
+    if not raw_bytes: return ""
+    try:
+        if len(raw_bytes) > 950000 and mime.startswith("image/"):
+            try:
+                from PIL import Image
+                import io
+                im = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+                im.thumbnail((1600, 1600))
+                for q in (85, 72, 58, 45):
+                    buf = io.BytesIO()
+                    im.save(buf, format="JPEG", quality=q)
+                    if buf.tell() <= 920000 or q == 45:
+                        raw_bytes = buf.getvalue(); mime = "image/jpeg"; filename = "cam.jpg"; break
+            except Exception: pass
+        r = SESSION.post(
+            "https://api.ocr.space/parse/image",
+            data={"apikey": os.getenv("OCR_SPACE_KEY", "helloworld"), "OCREngine": "2", "detectOrientation": "true", "scale": "true", "isTable": "true"},
+            files={"file": (filename or "img.jpg", raw_bytes, mime or "image/jpeg")},
+            timeout=(10, 45),
+        )
+        j = r.json()
+        res = j.get("ParsedResults") or []
+        txt = "\n".join((x.get("ParsedText") or "").strip() for x in res).strip()
+        if txt: return txt
+        em = j.get("ErrorMessage") or j.get("ErrorDetails") or ""
+        return f"[OCR chưa đọc được chữ: {em}]" if em else "[Ảnh không có chữ rõ để nhận diện]"
+    except Exception as e:
+        return f"[Lỗi OCR: {e}]"
+
+def _extract_doc_text(media_files, img=""):
+    import zipfile, base64, xml.etree.ElementTree as ET
+    chunks, has_img_ocr = [], False
+    for m in (media_files or []):
         name = m.get("name", "tep")
         mime = m.get("mime", "")
         tp = LOCAL_MEDIA_CACHE.get(m.get("local_id", ""))
@@ -316,29 +345,44 @@ def _extract_doc_text(media_files):
                     import pypdf
                     rd = pypdf.PdfReader(tp)
                     txt = "\n".join(f"[Trang {i+1}] {(p.extract_text() or '').strip()}" for i, p in enumerate(rd.pages[:30]))
+                    if len(txt.strip()) < 30:
+                        ocr_p = _ocr_bytes(open(tp, "rb").read(), name, "application/pdf")
+                        if ocr_p: txt = ocr_p
                 except Exception as e:
                     txt = f"[Lỗi đọc PDF {name}: {e}]"
             elif ext == ".docx":
                 with zipfile.ZipFile(tp) as zf:
                     root = ET.fromstring(zf.read("word/document.xml"))
                     txt = "\n".join("".join(el.itertext()) for el in root.iter() if el.tag.endswith("}p"))
-            elif mime.startswith(("image/", "video/", "audio/")):
-                txt = f"[Tệp {name} ({mime}) là ảnh/âm thanh/video — Key Groq hiện tại chỉ đọc được tài liệu văn bản (PDF, DOCX, TXT, code); để xem ảnh/MP3/video cần thêm Key Gemini còn hạn mức.]"
+            elif mime.startswith("image/") or ext in (".jpg", ".jpeg", ".png", ".webp", ".bmp"):
+                txt = _ocr_bytes(open(tp, "rb").read(), name, mime or "image/jpeg")
+                has_img_ocr = True
+            elif mime.startswith(("video/", "audio/")):
+                txt = f"[Tệp {name} ({mime}) là âm thanh/video — Key Groq chỉ đọc văn bản/ảnh chụp; để nghe MP3/xem video cần thêm Key Gemini.]"
             else:
                 txt = open(tp, "r", encoding="utf-8", errors="replace").read(14000)
         except Exception as e:
             txt = f"[Không đọc được {name}: {e}]"
         if txt.strip():
             chunks.append(f"=== {name} ===\n{txt.strip()[:12000]}")
+    if img and not has_img_ocr:
+        try:
+            hd, b64 = (img.split(",", 1) if "," in img else ("data:image/jpeg;base64", img))
+            mm = hd.split(";")[0].split(":", 1)[1] if ":" in hd and ";" in hd else "image/jpeg"
+            o_txt = _ocr_bytes(base64.b64decode(b64), "cam.jpg", mm)
+            if o_txt.strip():
+                chunks.append(f"=== Ảnh chụp Camera ===\n{o_txt.strip()[:12000]}")
+        except Exception as e:
+            chunks.append(f"[Lỗi đọc ảnh chụp: {e}]")
     return "\n\n".join(chunks)[:14000]
 
-def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None):
+def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img=""):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
     mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") if ak.startswith("gsk_") else ("openrouter/free",)
-    doc_txt = _extract_doc_text(media_files)
-    user_msg = msg or ("Hãy dịch sang tiếng Việt tự nhiên và tóm tắt nội dung chính tài liệu này." if doc_txt else "Alo")
+    doc_txt = _extract_doc_text(media_files, img)
+    user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
     if doc_txt:
-        user_msg = f"{user_msg}\n\n[NỘI DUNG TÀI LIỆU ĐÍNH KÈM]:\n{doc_txt}"
+        user_msg = f"{user_msg}\n\n[NỘI DUNG ĐỌC ĐƯỢC TỪ ẢNH/TÀI LIỆU]:\n{doc_txt}"
     msgs = [{"role": "system", "content": sys_p}]
     for h in (hist or [])[-10:]:
         if isinstance(h, dict) and (h.get("text") or h.get("content")):
@@ -348,7 +392,7 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None):
     for mdl in mdls:
         got_t = False
         try:
-            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.35, "stream": True}, stream=True, timeout=(8, 60)) as r:
+            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.3, "stream": True}, stream=True, timeout=(8, 60)) as r:
                 if r.status_code != 200:
                     last_e = f"{mdl} HTTP {r.status_code}: {r.text[:80]}"
                     if r.status_code in (401, 403): break
@@ -373,7 +417,7 @@ def stream_gemini_mm(key, sys_p, msg, hist, img, media_files):
     last_e = ""
     for ak in ks:
         got_c = False
-        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
+        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
         for c in it:
             if c.startswith("__ERR__:"): last_e = c; break
             got_c = True; yield c
@@ -444,7 +488,7 @@ def api_chat_stream():
     def gen():
         yield sse({"intent": intent})
         got, err, full = False, "", ""
-        if (pro_mode or _bc.is_project_build(msg) or _bc.is_research_learn(msg) or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
+        if (pro_mode or _bc.is_project_build(msg) or _bc.is_research_learn(msg) or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and not img and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
             _, rname, rtemp = _bc.classify_role(msg, False)
             yield sse({"chunk": f"🧠 [{rname} + Verifier]\n\n"})
             ans, ok_py, py_err = _bc.run_verified_pipeline(SESSION, ck, msg, SMART_BRAIN_PROMPT, rname, rtemp)

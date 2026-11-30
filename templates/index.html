@@ -47,7 +47,7 @@
   <header class="top"><button class="ibtn" id="bMenu">&#9776; Menu</button><div class="brand"><span class="dot {{ 'on' if has_key else '' }}" id="aiDot"></span>AI-Phdam Studio</div><button class="ibtn" id="bNew">+ Mới</button></header>
   <main class="feed" id="feed"><div class="wel" id="wel"><h2>Chào ngày mới!</h2><p>Bạn cần mình giúp gì hôm nay?</p></div></main>
   <div class="comp"><div class="pbar" id="pbar"><img id="pImg"><button class="ibtn" id="bRmImg">Xóa ảnh</button></div>
-    <div id="mStrip" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:center;font-size:.78rem"></div><div class="bar"><input type="file" id="fIn" multiple accept="image/*,audio/*,video/*" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bImg" for="fIn">+ Tệp</label><button type="button" id="proBtn" title="Chế độ Chuyên gia (Multi-Agent + Kiểm chứng)" style="border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:10px;padding:7px 9px;font-size:.82rem;cursor:pointer;flex-shrink:0">🧠</button><textarea id="txt" rows="1" placeholder="Nhắn yêu cầu của bạn..."></textarea><button class="sbtn" id="bSend">Gửi</button></div>
+    <div id="mStrip" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 10px;background:#f8fafc;border-top:1px solid #e2e8f0;align-items:center;font-size:.78rem"></div><div class="bar"><input type="file" id="fIn" multiple accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.txt,.csv,.md,.html,.json" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bImg" for="fIn">+ Tệp</label><input type="file" id="camIn" accept="image/*" capture="environment" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" id="bCam" for="camIn">📷 Cam</label><button type="button" id="proBtn" title="Chế độ Chuyên gia (Multi-Agent + Kiểm chứng)" style="border:1px solid #cbd5e1;background:#f1f5f9;color:#475569;border-radius:10px;padding:7px 9px;font-size:.82rem;cursor:pointer;flex-shrink:0">🧠</button><textarea id="txt" rows="1" placeholder="Nhắn yêu cầu của bạn..."></textarea><button class="sbtn" id="bSend">Gửi</button></div>
   </div>
 </div>
 <script>
@@ -357,4 +357,39 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(
 })();
 </script>
 <!-- CLEAN_UI_END -->
+
+<script>
+(function(){
+  const ci=document.getElementById("camIn"),fi=document.getElementById("fIn"),tx=document.getElementById("txt"),bs=document.getElementById("bSend");
+  if(!ci||!fi) return;
+  function shrinkImg(file){
+    return new Promise(res=>{
+      const u=URL.createObjectURL(file),im=new Image();
+      im.onload=()=>{
+        URL.revokeObjectURL(u);
+        let w=im.width,h=im.height,mw=1600;
+        if(w>mw){h=Math.round(h*mw/w);w=mw;}
+        const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+        cv.getContext("2d").drawImage(im,0,0,w,h);
+        cv.toBlob(b=>res(b?new File([b],"cam.jpg",{type:"image/jpeg"}):file),"image/jpeg",0.85);
+      };
+      im.onerror=()=>{URL.revokeObjectURL(u);res(file);};
+      im.src=u;
+    });
+  }
+  ci.addEventListener("change",async()=>{
+    const raw=ci.files&&ci.files[0];if(!raw) return;
+    const cf=await shrinkImg(raw);
+    let ok=false;
+    try{const dt=new DataTransfer();dt.items.add(cf);fi.files=dt.files;if(typeof fi.onchange==="function"){await fi.onchange();ok=true;}}catch(_){}
+    if(!ok){
+      const fd=new FormData();fd.append("files",cf);
+      try{const d=await(await fetch("/api/upload-media",{method:"POST",body:fd})).json();if(d.status==="ok"&&Array.isArray(d.files))window._sessionFiles=(window._sessionFiles||[]).concat(d.files);}catch(_){}
+    }
+    ci.value="";
+    if(tx&&!tx.value.trim()) tx.value="Dịch toàn bộ chữ trong ảnh sang tiếng Việt tự nhiên";
+    if(bs) setTimeout(()=>bs.click(),250);
+  });
+})();
+</script>
 </body></html>
