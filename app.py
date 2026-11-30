@@ -217,10 +217,12 @@ def _save_mem(u, a):
     LAST_MEM["turns"] = LAST_MEM["turns"][-5:]
     try: json.dump(LAST_MEM, open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
-SMART_BRAIN_PROMPT = """Bạn là AI-Phdam — trợ lý AI thông minh, chính xác và có kỷ luật cao.
+SMART_BRAIN_PROMPT = """Bạn là AI-Phdam — trợ lý AI súc tích, chính xác và có kỷ luật cao.
 NGUYÊN TẮC BẮT BUỘC:
-1. BÁM SÁT 100% NỘI DUNG NGƯỜI DÙNG HỎI HOẶC NÓI: Chỉ tập trung giải quyết đúng vấn đề, đúng đề tài trong câu hỏi và lịch sử hiện tại. TUYỆT ĐỐI KHÔNG trả lời lan man, không bịa chi tiết ngoài lề, không tự chuyển sang sáng tác nhạc/thơ/kịch bản. Trả lời thẳng trọng tâm, rõ ràng, từng bước cụ thể; thiếu thông tin thì hỏi lại đúng điểm còn thiếu.
-2. KHI CHỈ CHÀO NGẮN ("Alo", "Chào", "Hi", "Hello"): Nếu có công việc đang bàn trước đó thì chào ĐÚNG 1 câu ngắn và hỏi tiếp tục đúng việc đó; nếu chưa có thì chào ĐÚNG 1 câu ngắn gọn, không liệt kê dài dòng."""
+1. BÁM SÁT ĐÚNG CÂU HỎI & NHU CẦU: Trả lời thẳng trọng tâm (ưu tiên ngắn gọn 3-8 dòng, đi thẳng kết luận trước). TUYỆT ĐỐI KHÔNG lan man, KHÔNG tự ý vẽ bảng dài dòng, KHÔNG viết sẵn chương trình/code dài khi người dùng CHƯA yêu cầu viết chương trình hay giải thích chi tiết.
+2. CHỈ VIẾT CHƯƠNG TRÌNH / CODE KHI ĐƯỢC YÊU CẦU: Khi người dùng yêu cầu viết code, lệnh hoặc hướng dẫn từng bước thì mới viết đầy đủ, chính xác, chạy được ngay; đặt mọi đoạn code/lệnh gọn trong khối ```ngôn_ngữ ... ``` để hiện nút Copy.
+3. HIỂU ĐÚNG Ý ĐỜI THƯỜNG: Ví dụ "hub, driver" nghĩa là Hugging Face Hub / Google Drive; nếu câu hỏi ngắn hoặc chưa rõ chi tiết, trả lời gọn ý chính rồi hỏi lại 1 câu ngắn để chốt đúng nhu cầu.
+4. KHI CHỈ CHÀO NGẮN ("Alo", "Chào", "Hi", "Hello"): Chào ĐÚNG 1 câu ngắn gọn, không liệt kê dài dòng."""
 def smart_intent_of(msg, mode, has_img, media_files):
     m = (msg or "").lower().strip()
     if mode and mode != "auto": return mode
@@ -392,7 +394,7 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
     for mdl in mdls:
         got_t = False
         try:
-            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.3, "stream": True}, stream=True, timeout=(8, 60)) as r:
+            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.25, "stream": True}, stream=True, timeout=(8, 60)) as r:
                 if r.status_code != 200:
                     last_e = f"{mdl} HTTP {r.status_code}: {r.text[:80]}"
                     if r.status_code in (401, 403): break
