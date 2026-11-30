@@ -225,7 +225,7 @@ def smart_intent_of(msg, mode, has_img, media_files):
     m = (msg or "").lower().strip()
     if mode and mode != "auto": return mode
     if any(k in m for k in ("không sáng tác", "ko sáng tác", "đừng sáng tác", "có sáng tác đâu", "không phải nhạc", "ko viết nhạc", "đừng viết nhạc")): return "chat"
-    if re.search(r'(sửa ảnh|thay nền|đổi nền|xóa nền|tách nền|ghép nền|đổi đồ|chỉnh ảnh|vẽ ảnh|tạo ảnh|tạo video|làm video|biến thành video|chuyển thành video)', m) and not any(x in m for x in ("phân tích", "xâu chuỗi", "kiểm tra", "đọc")):
+    if re.search(r'(sửa ảnh|chỉnh sửa|chỉnh ảnh|chỉnh màu|làm đẹp ảnh|thay nền|đổi nền|xóa nền|tách nền|ghép nền|ghép ảnh|đổi đồ|vẽ ảnh|tạo ảnh|tạo video|làm video|biến thành video|chuyển thành video|clip)', m) and not any(x in m for x in ("phân tích", "xâu chuỗi", "kiểm tra", "đọc", "dịch")):
         return "video" if "video" in m else "image_edit"
     if media_files: return "chat"
     if re.search(r'(sáng tác|viết lời|viết bài hát|tạo bài hát|phổ nhạc|làm bài nhạc|viết rap|viết bolero|sáng tác nhạc)', m): return "music"
@@ -376,10 +376,10 @@ def _extract_doc_text(media_files, img=""):
             chunks.append(f"[Lỗi đọc ảnh chụp: {e}]")
     return "\n\n".join(chunks)[:14000]
 
-def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img=""):
+def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
     mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") if ak.startswith("gsk_") else ("openrouter/free",)
-    doc_txt = _extract_doc_text(media_files, img)
+    doc_txt = "" if intent in ("image_edit", "video") else _extract_doc_text(media_files, img)
     user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
     if doc_txt:
         user_msg = f"{user_msg}\n\n[NỘI DUNG ĐỌC ĐƯỢC TỪ ẢNH/TÀI LIỆU]:\n{doc_txt}"
@@ -412,12 +412,12 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img=""):
         except Exception as e:
             last_e = f"{mdl}: {e}"
     yield f"__ERR__:{last_e or 'Loi ket noi AI'}"
-def stream_gemini_mm(key, sys_p, msg, hist, img, media_files):
+def stream_gemini_mm(key, sys_p, msg, hist, img, media_files, intent="chat"):
     ks = _bc.split_keys(key) or [key]
     last_e = ""
     for ak in ks:
         got_c = False
-        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
+        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img, intent) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
         for c in it:
             if c.startswith("__ERR__:"): last_e = c; break
             got_c = True; yield c
@@ -496,15 +496,15 @@ def api_chat_stream():
                 got = True; full = ans
                 yield sse({"chunk": ans})
         if not got and _bc.split_keys(ck):
-            for c in stream_gemini_mm(ck, sys_p, msg, hist, img, mf):
+            for c in stream_gemini_mm(ck, sys_p, msg, hist, img, mf, intent):
                 if c.startswith("__ERR__:"): err = c[8:]; break
                 got = True; full += c; yield sse({"chunk": c})
         if not got:
             off = offline_compose(intent, sk, msg) if intent == "music" else f"[Chưa kết nối AI ({err or 'Thiếu Gemini Key'})]"
             full = off; yield sse({"chunk": off})
         if got and intent == "chat": _save_mem(msg, full)
-        out = {"done": True, "intent": intent, "synth": synth_of(sk, msg) if intent == "music" else "", "img_tools": bool(img) and intent == "image_edit", "vid_tools": bool(img) and intent == "video"}
-        if not fk and intent in ("video", "image_edit"): out["media_note"] = "⚠️ Cần nhập Key Fal.ai (trong ≡ Menu hoặc biến FAL_API_KEY trên Render) để sửa ảnh / làm video!"
+        out = {"done": True, "intent": intent, "synth": synth_of(sk, msg) if intent == "music" else "", "img_tools": (bool(img) or any(m.get("mime","").startswith("image/") for m in mf)) and intent == "image_edit", "vid_tools": (bool(img) or any(m.get("mime","").startswith("image/") for m in mf)) and intent == "video"}
+        if not fk and intent in ("video", "image_edit"): out["media_note"] = "💡 Đã bật bộ công cụ Sửa ảnh / Tạo Video ngay trên máy (miễn phí; chỉ khi dùng AI đám mây vẽ lại toàn bộ mới cần Key Fal.ai trả phí)."
         if fk and intent in ("video", "image_edit"):
             m = re.search(r"MEDIA_PROMPT:\s*(.+)", full)
             mr, me = call_fal(intent, m.group(1).strip() if m else (msg or "cinematic realistic style"), img, fk)
