@@ -251,7 +251,7 @@ def run_verified_pipeline(session, key, msg, base_sys, role_name, temp):
         ans, pid, ok = _sc.create_or_evolve_skill(session, key, msg, sys.modules[__name__])
         return ans, ok, ""
     mem_ctx = retrieve_memories(msg, k=5)
-    spec_sys = f"{base_sys}\n[VAI TRÒ]: {role_name}.\n{mem_ctx}\nPhân tích sâu, giải pháp/code chạy được ngay."
+    spec_sys = f"{base_sys}\n[VAI TRÒ]: {role_name}.\n{mem_ctx}\nPhân tích sâu, giải pháp/code chạy được ngay. Luôn sẵn sàng sáng tác (bài hát, thơ, văn) và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên khi được yêu cầu."
     draft, mdl = call_gemini_once(session, key, spec_sys, msg, temp=temp, use_search=True)
     if not draft: return f"⚠️ Không gọi được AI ({mdl})", False, ""
     ok_py, py_err = verify_python_blocks(draft)
@@ -262,3 +262,6 @@ def run_verified_pipeline(session, key, msg, base_sys, role_name, temp):
     saved = extract_and_save_skill(session, key, msg, final_ans, force=False) if ok_final and len(final_ans) > 100 else ""
     if saved: final_ans += f"\n\n📚 **Đã tự học Skill mới:** `{saved}`"
     return f"🧠 **{role_name} ({mdl})**\n\n{final_ans}", ok_final, py_err
+
+if not any("Dịch đa ngôn ngữ" in (x.get("title") or "") for x in load_db().get("procedural", [])):
+    add_memory("procedural", "Dịch đa ngôn ngữ & Tài liệu nước ngoài", "Tự động nhận diện mọi ngôn ngữ trên thế giới (Anh, Trung, Nhật, Hàn, Pháp, Đức, Nga, Tây Ban Nha, Thái...) và dịch sang tiếng Việt tự nhiên, chuẩn thuật ngữ. Hỗ trợ đọc, tóm tắt, giải thích và dịch tài liệu nước ngoài (PDF, DOCX, TXT, HTML, code).")

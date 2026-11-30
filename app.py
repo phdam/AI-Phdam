@@ -244,6 +244,7 @@ def build_smart_sys(intent, sk, media_files, has_img, hist, msg):
         if any(m.startswith("audio/") for m in mimes): ex.append("- Âm thanh/MP3: Nêu rõ nhạc cụ chính/phụ, giai điệu/BPM/cảm xúc/thể loại, cấu trúc theo mốc MM:SS.")
         if any(m.startswith(("image/", "video/")) for m in mimes) or len(mimes) > 1: ex.append("- Nhiều Ảnh/Video kỹ thuật: Đọc nhãn số/màu dây/thiết bị từng tệp -> xâu chuỗi đối chiếu chéo -> kết luận rõ; thiếu góc quay thì báo rõ.")
         base += "\n".join(ex)
+    base += "\n[KỸ NĂNG DỊCH THUẬT & TÀI LIỆU]: Tự động nhận diện và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên, đúng ngữ cảnh; đọc, tóm tắt và phân tích tài liệu nước ngoài khi có tệp đính kèm."
     return base
 def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     contents = []
@@ -298,35 +299,81 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
         except Exception as e: le = str(e)
     yield f"__ERR__:Gemini HTTP {lc} {le}".strip()
 
-def _stream_openai_compat(ak, sys_p, msg, hist):
-    url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdl = "openai/gpt-oss-120b" if ak.startswith("gsk_") else "openrouter/free"
-    msgs = [{"role": "system", "content": sys_p}]
-    for h in (hist or [])[-12:]:
-        if isinstance(h, dict) and (h.get("text") or h.get("content")):
-            msgs.append({"role": "assistant" if h.get("role") in ("assistant","model","bot","ai") else "user", "content": (h.get("text") or h.get("content"))})
-    msgs.append({"role": "user", "content": msg or "Alo"})
-    try:
-        r = SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.4, "stream": True}, stream=True, timeout=(8, 45))
-        if r.status_code != 200: yield f"__ERR__:{mdl} HTTP {r.status_code}"; return
-        for rb in r.iter_lines(chunk_size=1, decode_unicode=False):
-            if not rb: continue
-            raw = rb.decode("utf-8", errors="replace")
-            if not raw.startswith("data:"): continue
-            pl = raw[5:].strip()
-            if pl == "[DONE]": break
-            try:
-                t = (((json.loads(pl).get("choices") or [{}])[0].get("delta") or {}).get("content") or "")
-                if t: yield t
-            except Exception: pass
-    except Exception as e: yield f"__ERR__:{e}"
+def _extract_doc_text(media_files):
+    if not media_files: return ""
+    import zipfile, xml.etree.ElementTree as ET
+    chunks = []
+    for m in media_files:
+        name = m.get("name", "tep")
+        mime = m.get("mime", "")
+        tp = LOCAL_MEDIA_CACHE.get(m.get("local_id", ""))
+        if not tp or not os.path.isfile(tp): continue
+        ext = os.path.splitext(name)[1].lower()
+        txt = ""
+        try:
+            if ext == ".pdf" or mime == "application/pdf":
+                try:
+                    import pypdf
+                    rd = pypdf.PdfReader(tp)
+                    txt = "\n".join(f"[Trang {i+1}] {(p.extract_text() or '').strip()}" for i, p in enumerate(rd.pages[:30]))
+                except Exception as e:
+                    txt = f"[Lỗi đọc PDF {name}: {e}]"
+            elif ext == ".docx":
+                with zipfile.ZipFile(tp) as zf:
+                    root = ET.fromstring(zf.read("word/document.xml"))
+                    txt = "\n".join("".join(el.itertext()) for el in root.iter() if el.tag.endswith("}p"))
+            elif mime.startswith(("image/", "video/", "audio/")):
+                txt = f"[Tệp {name} ({mime}) là ảnh/âm thanh/video — Key Groq hiện tại chỉ đọc được tài liệu văn bản (PDF, DOCX, TXT, code); để xem ảnh/MP3/video cần thêm Key Gemini còn hạn mức.]"
+            else:
+                txt = open(tp, "r", encoding="utf-8", errors="replace").read(14000)
+        except Exception as e:
+            txt = f"[Không đọc được {name}: {e}]"
+        if txt.strip():
+            chunks.append(f"=== {name} ===\n{txt.strip()[:12000]}")
+    return "\n\n".join(chunks)[:14000]
 
+def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None):
+    url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
+    mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") if ak.startswith("gsk_") else ("openrouter/free",)
+    doc_txt = _extract_doc_text(media_files)
+    user_msg = msg or ("Hãy dịch sang tiếng Việt tự nhiên và tóm tắt nội dung chính tài liệu này." if doc_txt else "Alo")
+    if doc_txt:
+        user_msg = f"{user_msg}\n\n[NỘI DUNG TÀI LIỆU ĐÍNH KÈM]:\n{doc_txt}"
+    msgs = [{"role": "system", "content": sys_p}]
+    for h in (hist or [])[-10:]:
+        if isinstance(h, dict) and (h.get("text") or h.get("content")):
+            msgs.append({"role": "assistant" if h.get("role") in ("assistant","model","bot","ai") else "user", "content": (h.get("text") or h.get("content"))[:2000]})
+    msgs.append({"role": "user", "content": user_msg})
+    last_e = ""
+    for mdl in mdls:
+        got_t = False
+        try:
+            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.35, "stream": True}, stream=True, timeout=(8, 60)) as r:
+                if r.status_code != 200:
+                    last_e = f"{mdl} HTTP {r.status_code}: {r.text[:80]}"
+                    if r.status_code in (401, 403): break
+                    continue
+                for rb in r.iter_lines(chunk_size=1, decode_unicode=False):
+                    if not rb: continue
+                    raw = rb.decode("utf-8", errors="replace")
+                    if not raw.startswith("data:"): continue
+                    pl = raw[5:].strip()
+                    if pl == "[DONE]": break
+                    try:
+                        t = (((json.loads(pl).get("choices") or [{}])[0].get("delta") or {}).get("content") or "")
+                        if t: got_t = True; yield t
+                    except Exception: pass
+            if got_t: return
+            last_e = f"{mdl} empty"
+        except Exception as e:
+            last_e = f"{mdl}: {e}"
+    yield f"__ERR__:{last_e or 'Loi ket noi AI'}"
 def stream_gemini_mm(key, sys_p, msg, hist, img, media_files):
     ks = _bc.split_keys(key) or [key]
     last_e = ""
     for ak in ks:
         got_c = False
-        it = _stream_openai_compat(ak, sys_p, msg, hist) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
+        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
         for c in it:
             if c.startswith("__ERR__:"): last_e = c; break
             got_c = True; yield c
