@@ -400,4 +400,57 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(
   });
 })();
 </script>
+
+<script>
+(function(){
+  function eH(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  window._rAI = function(s){
+    const parts = (s||"").split("```");
+    let out = "";
+    for(let i=0;i<parts.length;i++){
+      if(i%2===0){
+        let raw = parts[i].replace(/<(https?:\/\/[^\s>]+)>/g,"$1");
+        let t = eH(raw)
+          .replace(/^###\s+(.+)$/gm,'<b style="font-size:1em;color:#0f172a">$1</b>')
+          .replace(/^##\s+(.+)$/gm,'<b style="font-size:1.05em;color:#0f172a">$1</b>')
+          .replace(/\*\*([\s\S]+?)\*\*/g,"<b>$1</b>")
+          .replace(/(^|[\s(>])\*([^*\n]+)\*/g,"$1<i>$2</i>")
+          .replace(/`([^`\n]+)`/g,'<code style="background:#e2e8f0;padding:1px 4px;border-radius:4px;font-size:.85em">$1</code>')
+          .replace(/(https?:\/\/[^\s<)"'\]]+)/g,'<a href="$1" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline;word-break:break-all">$1</a>')
+          .replace(/\n/g,"<br>");
+        out += t;
+      }else{
+        let blk = parts[i], lang = "", code = blk;
+        const idx = blk.indexOf("\n");
+        if(idx !== -1){
+          const first = blk.slice(0, idx).trim();
+          if(first.length <= 20 && /^[a-zA-Z0-9_+-]*$/.test(first)){
+            lang = first;
+            code = blk.slice(idx+1);
+          }
+        }
+        code = code.replace(/^\n+|\n+$/g,"");
+        out += `<div style="margin:6px 0;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a;color:#f8fafc"><div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#1e293b;font-size:.74rem;color:#cbd5e1"><span>${eH(lang||"code")}</span><button type="button" class="cpcode" style="border:none;background:#334155;color:#fff;padding:2px 8px;border-radius:5px;font-size:.72rem;cursor:pointer">📋 Copy</button></div><pre style="margin:0;padding:8px;overflow-x:auto;font-size:.82rem;line-height:1.4;white-space:pre"><code>${eH(code)}</code></pre></div>`;
+      }
+    }
+    return out;
+  };
+  function cpText(text, btn){
+    const done=()=>{btn.textContent="Đã copy!";setTimeout(()=>btn.textContent="📋 Copy",1500);};
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(()=>{fallbackCopy(text);done();});
+    }else{fallbackCopy(text);done();}
+  }
+  function fallbackCopy(text){
+    const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();try{document.execCommand("copy");}catch(_){}document.body.removeChild(ta);
+  }
+  document.addEventListener("click", function(e){
+    const b = e.target.closest && e.target.closest(".cpcode");
+    if(!b) return;
+    const pre = b.parentElement && b.parentElement.nextElementSibling;
+    if(pre) cpText(pre.innerText || pre.textContent || "", b);
+  });
+})();
+</script>
 </body></html>

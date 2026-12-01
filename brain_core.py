@@ -64,7 +64,7 @@ def classify_role(msg, has_media=False):
 
 def is_project_build(msg):
     m = (msg or "").lower()
-    return bool(re.search(r'(xây dựng|tạo ứng dụng|viết ứng dụng|viết app|tạo app|làm app|tạo web|làm web|tạo tool|viết phần mềm|viết chương trình|dự án|quản lý bán hàng|quản lý)', m))
+    return len(m) <= 180 and bool(re.search(r'(tạo ứng dụng|viết ứng dụng|viết app|tạo app|làm app|tạo web|làm web|viết phần mềm|viết chương trình|xây dựng dự án|xây dựng app)', m))
 
 def is_research_learn(msg):
     m = (msg or "").lower()
@@ -198,7 +198,7 @@ def extract_and_save_skill(session, key, msg, final_ans, force=False):
 def run_research_pipeline(session, key, msg):
     mem_ctx = retrieve_memories(msg, k=4)
     res_p = f"Yêu cầu nghiên cứu & tự học kỹ năng:\n{msg}\n{mem_ctx}\nHãy tìm kiếm thông tin kỹ thuật mới nhất, phân tích bản chất, đưa ra quy trình thực hành chuẩn và ví dụ code (nếu liên quan lập trình)."
-    study, mdl = call_gemini_once(session, key, "Bạn là AI Researcher chuyên sâu, sử dụng nguồn tin thực tế, kiểm chứng chéo trước khi kết luận.", res_p, temp=0.25, use_search=True)
+    study, mdl = call_gemini_once(session, key, "Bạn là AI Researcher chuyên sâu, trả lời ngắn gọn bằng Tiếng Việt, kiểm chứng kỹ trước khi kết luận.", res_p, temp=0.25, use_search=True)
     if not study: return f"⚠️ Không gọi được AI Researcher ({mdl})", False
     ok_py, py_err = verify_python_blocks(study)
     if not ok_py:
@@ -211,7 +211,7 @@ def run_research_pipeline(session, key, msg):
 
 def run_programmer_pipeline(session, key, msg, base_sys):
     mem_ctx = retrieve_memories(msg, k=5)
-    plan, mdl = call_gemini_once(session, key, "Bạn là AI Architect chuyên nghiệp.", f"Yêu cầu: {msg}\n{mem_ctx}\nThiết kế ngắn gọn: (1) Kiến trúc & công nghệ, (2) Danh sách file, (3) Ca test trong test_app.py.", temp=0.2, use_search=True)
+    plan, mdl = call_gemini_once(session, key, "Bạn là AI Architect chuyên nghiệp. Luôn trả lời ngắn gọn bằng Tiếng Việt tự nhiên.", f"Yêu cầu: {msg}\n{mem_ctx}\nThiết kế ngắn gọn: (1) Kiến trúc & công nghệ, (2) Danh sách file, (3) Ca test trong test_app.py.", temp=0.2, use_search=True)
     if not plan: return f"⚠️ Lỗi Architect ({mdl})", "", []
     prog_sys = f"{base_sys}\nBạn là AI Programmer cấp chuyên gia. Xuất toàn bộ code theo định dạng:\n===FILE: duong_dan/ten_file===\nnội dung\n===END_FILE===\nBắt buộc có README.md và test_app.py (tự thoát sau khi test)."
     code_out, mdl2 = call_gemini_once(session, key, prog_sys, f"YÊU CẦU:\n{msg}\n\nTHIẾT KẾ:\n{plan}", temp=0.2)
