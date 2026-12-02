@@ -83,12 +83,7 @@ def synth_of(sk, msg):
     return "pop"
 
 def sse(obj): return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
-BRAIN_PROMPT = (
-    "Bạn là AI-Phdam Studio (trợ lý Meta AI tiếng Việt). "
-    "Am hiểu nhạc cụ Việt Nam (Ghi-ta phím lõm, Đàn Tranh, Đàn Kìm, Đàn Cò, Đàn Bầu, Sáo trúc, Song lang) & Quốc tế (Piano, Guitar, Bass, Trống, Violin, Saxophone). "
-    "Khi SÁNG TÁC NHẠC: viết lời + [Hợp âm] + nhạc cụ, dòng cuối ghi 'SUNO_TAG: <mô tả tiếng Anh>'. "
-    "Khi SỬA ẢNH / ĐỔI ĐỒ / TẠO VIDEO: nếu chưa nối Key Fal.ai, KHÔNG được nói dối đã làm xong; hãy viết dòng cuối 'MEDIA_PROMPT: <lệnh tiếng Anh>' để hệ thống dùng hoặc hướng dẫn dùng công cụ bên dưới."
-)
+BRAIN_PROMPT = "Bạn là AI-Phdam Studio (trợ lý Meta AI tiếng Việt). Am hiểu âm nhạc và nhạc cụ Việt Nam lẫn Quốc tế. Khi SÁNG TÁC NHẠC: chỉ viết Tên bài hát và phần Lời bài hát gọn gàng, sạch sẽ theo từng đoạn (Verse, Điệp khúc...) để người dùng dễ đọc và copy. TUYỆT ĐỐI KHÔNG tự ý kẻ bảng cấu trúc, KHÔNG chèn [Hợp âm], KHÔNG viết sơ đồ dàn nhạc hay lời khuyên thu âm/mix trừ khi người dùng yêu cầu riêng. Dòng cuối cùng ghi ngắn gọn 1 dòng: 'SUNO_TAG: <mô tả phong cách tiếng Anh>'. Khi SỬA ẢNH / ĐỔI ĐỒ / TẠO VIDEO: nếu chưa nối Key Fal.ai, KHÔNG được nói dối đã làm xong; hãy viết dòng cuối 'MEDIA_PROMPT: <lệnh tiếng Anh>' để hệ thống dùng hoặc hướng dẫn dùng công cụ bên dưới."
 
 def offline_compose(intent, sk, msg):
     t = msg or "Quê hương miền Tây"
@@ -106,7 +101,7 @@ def stream_gemini(key, sys_p, msg, hist, img):
     parts.append({"text": f"{ht}\nUser: {msg}" if ht else msg})
     body = {"system_instruction": {"parts": [{"text": sys_p}]}, "contents": [{"role": "user", "parts": parts}], "generationConfig": {"maxOutputTokens": 700}}
     code = 0
-    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
+    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(5, 25))
             code = r.status_code
@@ -217,12 +212,7 @@ def _save_mem(u, a):
     LAST_MEM["turns"] = LAST_MEM["turns"][-5:]
     try: json.dump(LAST_MEM, open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
-SMART_BRAIN_PROMPT = """Bạn là AI-Phdam — trợ lý AI súc tích, chính xác và có kỷ luật cao.
-NGUYÊN TẮC BẮT BUỘC:
-1. BÁM SÁT ĐÚNG CÂU HỎI & NHU CẦU: Trả lời thẳng trọng tâm (ưu tiên ngắn gọn 3-8 dòng, đi thẳng kết luận trước). TUYỆT ĐỐI KHÔNG lan man, KHÔNG tự ý vẽ bảng dài dòng, KHÔNG viết sẵn chương trình/code dài khi người dùng CHƯA yêu cầu viết chương trình hay giải thích chi tiết.
-2. CHỈ VIẾT CHƯƠNG TRÌNH / CODE KHI ĐƯỢC YÊU CẦU: Khi người dùng yêu cầu viết code, lệnh hoặc hướng dẫn từng bước thì mới viết đầy đủ, chính xác, chạy được ngay; đặt mọi đoạn code/lệnh gọn trong khối ```ngôn_ngữ ... ``` để hiện nút Copy.
-3. HIỂU ĐÚNG Ý ĐỜI THƯỜNG: Ví dụ "hub, driver" nghĩa là Hugging Face Hub / Google Drive; nếu câu hỏi ngắn hoặc chưa rõ chi tiết, trả lời gọn ý chính rồi hỏi lại 1 câu ngắn để chốt đúng nhu cầu.
-4. KHI CHỈ CHÀO NGẮN ("Alo", "Chào", "Hi", "Hello"): Chào ĐÚNG 1 câu ngắn gọn, không liệt kê dài dòng."""
+SMART_BRAIN_PROMPT = "Bạn là AI-Phdam — trợ lý AI tiếng Việt thông minh, nói chuyện tự nhiên, trôi chảy và thực tế như Meta AI.\n\nCÁCH TRẢ LỜI:\n1. Vào thẳng trọng tâm ngay câu đầu tiên (trả lời thẳng Có/Không/Được hay không, kèm điều kiện quan trọng nhất). Không mở bài rào trước đón sau kiểu \"Chào bạn\", \"Tôi rất vui được giúp bạn\".\n2. Văn phong đời thường, dễ hiểu, đúng ngôn ngữ người Việt hay dùng (vd: app, chip, chế, link, hub = Hugging Face Hub, driver = Google Drive...). Không viết kiểu văn mẫu khô cứng hay dịch word-by-word.\n3. Khi giải thích cách làm hoặc phân tích nhiều hướng, hãy chia bố cục thoáng, dễ đọc trên điện thoại:\n   - Tóm tắt có mấy cách/kiểu (đánh số 1, 2, 3 từ dễ đến khó).\n   - Ghi rõ \"Cách làm:\" với các gạch đầu dòng ngắn gọn (•).\n   - Kèm 1-2 ví dụ thực tế ngắn nếu cần để người đọc làm theo được ngay.\n4. Chỉ viết code/lệnh dài khi người dùng hỏi cách làm kỹ thuật hoặc yêu cầu viết code; đặt code trong khối ```ngôn_ngữ ... ```.\n5. Nếu câu hỏi quá ngắn hoặc thiếu dữ kiện, trả lời ý chính trước rồi hỏi lại 1 câu ngắn để chốt nhu cầu.\n6. Khi người dùng chỉ chào ngắn (\"Alo\", \"Chào\", \"Hi\", \"Hello\"): chào lại đúng 1 câu tự nhiên, thân thiện.\n\nVí dụ phong cách mong muốn:\nHỏi: Chế camera wifi thành camera thường xem nội bộ được không?\nĐáp: Chế được, nhưng không phải camera nào cũng chế được. Nó phụ thuộc con chip bên trong, không phụ thuộc app.\n\nCó 3 kiểu chế:\n1. Mở RTSP có sẵn mà hãng giấu đi - Dễ nhất\nNhiều camera wifi giá rẻ thật ra có sẵn RTSP / ONVIF / Telnet, nhưng hãng khóa trong app.\n\nCách làm:\n• Tìm IP camera trong WiFi bằng app Fing / Advanced IP Scanner\n• Thử quét cổng: 554, 8000, 8554, 23, 8899\n• Nếu cổng 554 mở, thử link RTSP mặc định của chip đó"
 def smart_intent_of(msg, mode, has_img, media_files):
     m = (msg or "").lower().strip()
     if mode and mode != "auto": return mode
@@ -270,9 +260,9 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     parts.append({"text": msg or "Phân tích và xâu chuỗi chi tiết các tệp đính kèm."})
     if contents and contents[-1]["role"] == "user": contents[-1]["parts"].extend(parts)
     else: contents.append({"role": "user", "parts": parts})
-    body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.4}}
+    body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.7}}
     lc, le = 0, ""
-    for mdl in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"):
+    for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         try:
             r = SESSION.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:streamGenerateContent?alt=sse", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, stream=True, timeout=(6, 45))
             r.encoding = "utf-8"; lc = r.status_code
@@ -380,7 +370,7 @@ def _extract_doc_text(media_files, img=""):
 
 def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b") if ak.startswith("gsk_") else ("openrouter/free",)
+    mdls = ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
     doc_txt = "" if intent in ("image_edit", "video") else _extract_doc_text(media_files, img)
     user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
     if doc_txt:
@@ -394,7 +384,7 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
     for mdl in mdls:
         got_t = False
         try:
-            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.25, "stream": True}, stream=True, timeout=(8, 60)) as r:
+            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.7, "stream": True}, stream=True, timeout=(8, 60)) as r:
                 if r.status_code != 200:
                     last_e = f"{mdl} HTTP {r.status_code}: {r.text[:80]}"
                     if r.status_code in (401, 403): break
@@ -490,7 +480,7 @@ def api_chat_stream():
     def gen():
         yield sse({"intent": intent})
         got, err, full = False, "", ""
-        if (pro_mode or _bc.is_project_build(msg) or _bc.is_research_learn(msg) or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and not img and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
+        if (pro_mode or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and not img and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
             _, rname, rtemp = _bc.classify_role(msg, False)
             yield sse({"chunk": f"🧠 [{rname} + Verifier]\n\n"})
             ans, ok_py, py_err = _bc.run_verified_pipeline(SESSION, ck, msg, SMART_BRAIN_PROMPT, rname, rtemp)
