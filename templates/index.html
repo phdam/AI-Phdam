@@ -67,7 +67,17 @@ document.querySelectorAll("#mChips .chip").forEach(c=>c.onclick=()=>{document.qu
 bNew.onclick=()=>{hist=[];localStorage.removeItem(HKEY);feed.innerHTML="";feed.appendChild(wel)};
 fIn.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const mx=640;let w=im.width,h=im.height;if(w>mx||h>mx){if(w>h){h=Math.round(h*mx/w);w=mx}else{w=Math.round(w*mx/h);h=mx}}const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);imgData=c.toDataURL("image/jpeg",.75);pImg.src=imgData;pbar.classList.add("show")};im.src=r.result};r.readAsDataURL(f)};
 bRmImg.onclick=()=>{imgData="";fIn.value="";pbar.classList.remove("show")};
-async function saveK(v,fv){const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_key:v,fal_key:fv})});const d=await r.json();cfgSt.textContent=d.message;aiDot.classList.toggle("on",!!d.has_key)}
+async function saveK(v,fv){const r=await
+    // === AI-PHDAM MEMORY FIX ===
+    if (window._activeTurns && window._activeTurns.length) {
+        const recentTurns = window._activeTurns.slice(-16);
+        o.history = recentTurns.flatMap(turn => [
+            { role: "user", content: turn.userText || turn.u || "" },
+            { role: "assistant", content: turn.aiText || turn.a || "" }
+        ]).filter(item => item.content);
+    }
+    // === END FIX ===
+ fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_key:v,fal_key:fv})});const d=await r.json();cfgSt.textContent=d.message;aiDot.classList.toggle("on",!!d.has_key)}
 bSave.onclick=()=>saveK(ckIn.value,fkIn.value);bClr.onclick=()=>{ckIn.value="";fkIn.value="";saveK("","")};
 icIn.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const sz=512,c=document.createElement("canvas");c.width=sz;c.height=sz;const mn=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-mn)/2,(im.height-mn)/2,mn,mn,0,0,sz,sz);fetch("/api/set-icon",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image:c.toDataURL("image/png")})}).then(x=>x.json()).then(d=>{icSt.textContent=d.message;favIcon.href="/icon.png?t="+Date.now()})};im.src=r.result};r.readAsDataURL(f)};
 const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>");
@@ -274,7 +284,7 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(
         userMsg = o.message || "";
         o.pro_mode = !!window._proMode;
         if(window._sessionFiles && window._sessionFiles.length){ o.media_files=window._sessionFiles; if(!o.message){ o.message="Phân tích và xâu chuỗi chi tiết các tệp đính kèm."; userMsg=o.message; } }
-        if(window._activeTurns.length) o.history = window._activeTurns.slice(-16);
+        
         init = Object.assign({}, init, {body: JSON.stringify(o)});
       }catch(_){}
     }
