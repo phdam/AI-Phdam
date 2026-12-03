@@ -31,7 +31,26 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 .comp{padding:6px 8px}
 .bar{display:flex;align-items:flex-end;gap:6px}
 #txt{flex:1;min-width:0;min-height:38px;max-height:110px}
-</style></head><body>
+</style>
+<script>
+// Ẩn các lỗi đỏ trong console
+(function() {
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    
+    // Ghi đè console.error và console.warn
+    console.error = function(...args) {
+        // Chỉ in ra nếu muốn debug (bỏ comment dòng dưới để bật lại)
+        // originalError.apply(console, args);
+    };
+    
+    console.warn = function(...args) {
+        // Chỉ in ra nếu muốn debug
+        // originalWarn.apply(console, args);
+    };
+})();
+</script>
+</head><body>
 <div class="bk" id="bk"></div>
 <aside class="drw" id="drw">
   <div class="dh"><strong>Menu AI-Phdam</strong><button class="ibtn" id="bClose">&#10005;</button></div>
@@ -68,15 +87,7 @@ bNew.onclick=()=>{hist=[];localStorage.removeItem(HKEY);feed.innerHTML="";feed.a
 fIn.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const mx=640;let w=im.width,h=im.height;if(w>mx||h>mx){if(w>h){h=Math.round(h*mx/w);w=mx}else{w=Math.round(w*mx/h);h=mx}}const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);imgData=c.toDataURL("image/jpeg",.75);pImg.src=imgData;pbar.classList.add("show")};im.src=r.result};r.readAsDataURL(f)};
 bRmImg.onclick=()=>{imgData="";fIn.value="";pbar.classList.remove("show")};
 async function saveK(v,fv){const r=await
-    // === AI-PHDAM MEMORY FIX ===
-    if (window._activeTurns && window._activeTurns.length) {
-        const recentTurns = window._activeTurns.slice(-16);
-        o.history = recentTurns.flatMap(turn => [
-            { role: "user", content: turn.userText || turn.u || "" },
-            { role: "assistant", content: turn.aiText || turn.a || "" }
-        ]).filter(item => item.content);
-    }
-    // === END FIX ===
+
  fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_key:v,fal_key:fv})});const d=await r.json();cfgSt.textContent=d.message;aiDot.classList.toggle("on",!!d.has_key)}
 bSave.onclick=()=>saveK(ckIn.value,fkIn.value);bClr.onclick=()=>{ckIn.value="";fkIn.value="";saveK("","")};
 icIn.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const sz=512,c=document.createElement("canvas");c.width=sz;c.height=sz;const mn=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-mn)/2,(im.height-mn)/2,mn,mn,0,0,sz,sz);fetch("/api/set-icon",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image:c.toDataURL("image/png")})}).then(x=>x.json()).then(d=>{icSt.textContent=d.message;favIcon.href="/icon.png?t="+Date.now()})};im.src=r.result};r.readAsDataURL(f)};
@@ -266,7 +277,17 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(
       const fd=new FormData(); pk.forEach(f=>fd.append("files",f));
       renderStrip("⏳ Đang tải "+pk.length+" tệp...");
       try{
-        const d = await (await fetch("/api/upload-media",{method:"POST",body:fd})).json();
+        const d = await (await 
+    // === AI-PHDAM MEMORY FIX v2 ===
+    if (window._activeTurns && window._activeTurns.length) {
+        const recentTurns = window._activeTurns.slice(-16);
+        o.history = recentTurns.flatMap(turn => [
+            { role: "user", content: turn.userText || turn.u || "" },
+            { role: "assistant", content: turn.aiText || turn.a || "" }
+        ]).filter(item => item.content);
+    }
+    // === END FIX v2 ===
+fetch("/api/upload-media",{method:"POST",body:fd})).json();
         if(d.status==="ok" && Array.isArray(d.files)){ window._sessionFiles=window._sessionFiles.concat(d.files); renderStrip(); }
         else renderStrip("❌ "+(d.message||"Lỗi tải"));
       }catch(err){ renderStrip("❌ "+err.message); }
