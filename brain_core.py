@@ -89,7 +89,7 @@ def call_gemini_once(session, key, sys_p, prompt, temp=0.2, mdl_list=PRO_MODELS,
     for ak in keys:
         if ak.startswith(("gsk_", "sk-or-")):
             url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-            mdls = ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
+            mdls = ("qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b") if ak.startswith("gsk_") else ("openrouter/free",)
             for m in mdls:
                 try:
                     r = session.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": m, "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": prompt}], "temperature": temp, "max_tokens": 4096}, timeout=(8, 60))

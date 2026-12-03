@@ -414,7 +414,7 @@ def _web_search(msg, hist=None):
 
 def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdls = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b") if ak.startswith("gsk_") else ("openrouter/free",)
+    mdls = ("qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b") if ak.startswith("gsk_") else ("openrouter/free",)
     doc_txt = "" if intent in ("image_edit", "video") else _extract_doc_text(media_files, img)
     user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
     if doc_txt:
@@ -422,11 +422,14 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
     elif intent == "chat":
         _ws = _web_search(msg, hist)
         if _ws:
-            user_msg = f"{user_msg}\n\n[DỮ LIỆU TÌM KIẾM THỰC TẾ TRÊN MẠNG - BẮT BUỘC ƯU TIÊN DÙNG ĐỂ TRẢ LỜI, KHÔNG ĐƯỢC BỊA SỐ LIỆU TRÁI VỚI DỮ LIỆU NÀY]:\n{_ws}"
+            user_msg = f"{user_msg}\n\n[NGỮ CẢNH HỘI THOẠI]: Luôn bám sát địa điểm/chủ đề đã nói ở các tin nhắn trên (không hỏi lại địa điểm đã nói, không trả lời ví dụ 5km-10km chung chung nếu đang hỏi đường dài).\n[DỮ LIỆU THAM KHẢO TỪ MẠNG - CHỈ DÙNG SỐ LIỆU KHỚP VỚI CHỦ ĐỀ ĐANG HỎI]:\n{_ws}"
     msgs = [{"role": "system", "content": sys_p}]
-    for h in (hist or [])[-10:]:
-        if isinstance(h, dict) and (h.get("text") or h.get("content")):
-            msgs.append({"role": "assistant" if h.get("role") in ("assistant","model","bot","ai") else "user", "content": (h.get("text") or h.get("content"))[:2000]})
+    for h in (hist or [])[-12:]:
+        if not isinstance(h, dict): continue
+        _rr = h.get("role") or h.get("r") or ""
+        _tt = (h.get("text") or h.get("content") or h.get("msg") or h.get("message") or h.get("t") or "").strip()
+        if _tt:
+            msgs.append({"role": "assistant" if _rr in ("assistant","model","bot","ai") else "user", "content": _tt[:2000]})
     msgs.append({"role": "user", "content": user_msg})
     last_e = ""
     for mdl in mdls:
@@ -445,7 +448,18 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
                     if pl == "[DONE]": break
                     try:
                         t = (((json.loads(pl).get("choices") or [{}])[0].get("delta") or {}).get("content") or "")
-                        if t: got_t = True; yield t
+                        if t:
+                            t = t.replace("\u202f", " ").replace("\u2011", "-")
+                            if "<think>" in t or getattr(r, "_in_think", False):
+                                r._tbuf = getattr(r, "_tbuf", "") + t
+                                r._in_think = True
+                                if "</think>" in r._tbuf:
+                                    t = r._tbuf.split("</think>", 1)[1].lstrip()
+                                    r._in_think = False
+                                    r._tbuf = ""
+                                else:
+                                    t = ""
+                            if t: got_t = True; yield t
                     except Exception: pass
             if got_t: return
             last_e = f"{mdl} empty"
