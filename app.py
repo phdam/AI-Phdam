@@ -369,13 +369,60 @@ def _extract_doc_text(media_files, img=""):
             chunks.append(f"[Lỗi đọc ảnh chụp: {e}]")
     return "\n\n".join(chunks)[:14000]
 
+def _web_search(msg, hist=None):
+    q = (msg or "").strip()
+    if len(q) < 4 or q.lower() in ("alo", "chào", "hi", "hello", "ok", "ừ", "thanks", "cảm ơn"):
+        return ""
+    if len(q) < 35 and hist:
+        prev_u = [(h.get("text") or h.get("content") or h.get("msg") or "").strip() for h in hist[-4:] if isinstance(h, dict) and h.get("role") in ("user", None, "")]
+        if prev_u:
+            q = (prev_u[-1][:80] + " " + q).strip()
+    q = re.sub(r'\bdrab\b', 'grab', q, flags=re.I)
+    out = []
+    try:
+        import html as _html
+        r = SESSION.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": q, "kl": "vn-vi"},
+            headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"},
+            timeout=(3, 5)
+        )
+        if r.status_code == 200 and r.text:
+            titles = re.findall(r'class="result__a"[^>]*>(.*?)</a>', r.text, flags=re.S)
+            snips = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|div)>', r.text, flags=re.S)
+            for i in range(min(5, len(titles))):
+                tt = _html.unescape(re.sub(r'<[^>]+>', '', titles[i])).strip()
+                sp = _html.unescape(re.sub(r'<[^>]+>', '', snips[i])).strip() if i < len(snips) else ""
+                if tt or sp:
+                    out.append(f"- {tt}: {sp}" if sp else f"- {tt}")
+    except Exception:
+        pass
+    if not out:
+        try:
+            import urllib.parse as _up
+            r = SESSION.get(
+                f"https://vi.wikipedia.org/w/api.php?action=query&list=search&srsearch={_up.quote_plus(q[:120])}&format=json&utf8=1&srlimit=3",
+                timeout=(3, 4)
+            )
+            if r.status_code == 200:
+                for it in ((r.json().get("query") or {}).get("search") or []):
+                    sp = re.sub(r'<[^>]+>', '', it.get("snippet", "")).strip()
+                    out.append(f"- {it.get('title','')}: {sp}")
+        except Exception:
+            pass
+    return "\n".join(out)[:1800]
+
 def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
     url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdls = ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
+    mdls = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b") if ak.startswith("gsk_") else ("openrouter/free",)
     doc_txt = "" if intent in ("image_edit", "video") else _extract_doc_text(media_files, img)
     user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
     if doc_txt:
         user_msg = f"{user_msg}\n\n[NỘI DUNG ĐỌC ĐƯỢC TỪ ẢNH/TÀI LIỆU]:\n{doc_txt}"
+    elif intent == "chat":
+        _ws = _web_search(msg, hist)
+        if _ws:
+            user_msg = f"{user_msg}\n\n[DỮ LIỆU TÌM KIẾM THỰC TẾ TRÊN MẠNG - BẮT BUỘC ƯU TIÊN DÙNG ĐỂ TRẢ LỜI, KHÔNG ĐƯỢC BỊA SỐ LIỆU TRÁI VỚI DỮ LIỆU NÀY]:\n{_ws}"
     msgs = [{"role": "system", "content": sys_p}]
     for h in (hist or [])[-10:]:
         if isinstance(h, dict) and (h.get("text") or h.get("content")):
