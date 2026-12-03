@@ -71,7 +71,7 @@ def create_or_evolve_skill(session, key, msg, bc):
         f"SKILL.md:\n{files.get('SKILL.md','')[:1200]}\n\nskill_tool.py:\n{files.get('skill_tool.py','')[:1500]}\n\n"
         'Hãy chấm điểm độc lập 0-100 và trả ĐÚNG 1 dòng JSON: {"score": 85, "verdict": "PASS hoặc FAIL", "notes": "nhận xét ngắn gọn"}'
     )
-    ev_raw, _ = bc.call_gemini_once(session, key, "Bạn là AI Reviewer & Quality Evaluator khắt khe.", eval_p, temp=0.1, mdl_list=("gemini-3.5-flash-lite", "gemini-3.6-flash"))
+    ev_raw, _ = bc.call_gemini_once(session, key, "Bạn là AI Reviewer & Quality Evaluator khắt khe.", eval_p, temp=0.1, mdl_list=("gemini-2.5-flash-lite", "gemini-2.5-flash"))
     score, verdict, notes = (80 if ok_test else 30), ("PASS" if ok_test else "FAIL"), ""
     m = re.search(r'\{.*\}', ev_raw or "", re.DOTALL)
     if m:

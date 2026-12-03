@@ -183,7 +183,7 @@ def api_config():
     if not k: return jsonify({"status": "ok", "message": "Đã lưu (Chế độ Độc Lập)", "has_key": False})
     if k.startswith(("AIza", "AQ.")):
         try:
-            r = SESSION.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", headers={"x-goog-api-key": k, "Content-Type": "application/json"}, json={"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 5}}, timeout=10)
+            r = SESSION.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", headers={"x-goog-api-key": k, "Content-Type": "application/json"}, json={"contents": [{"parts": [{"text": "hi"}]}], "generationConfig": {"maxOutputTokens": 5}}, timeout=10)
             return jsonify({"status": "ok", "message": "OK! Key hoạt động tốt!" if r.status_code == 200 else f"Google báo lỗi {r.status_code}", "has_key": r.status_code == 200})
         except Exception as e: return jsonify({"status": "ok", "message": f"Lỗi mạng: {e}", "has_key": False})
     return jsonify({"status": "ok", "message": "Đã lưu Key!", "has_key": True})
@@ -212,7 +212,7 @@ def _save_mem(u, a):
     LAST_MEM["turns"] = LAST_MEM["turns"][-5:]
     try: json.dump(LAST_MEM, open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
-SMART_BRAIN_PROMPT = "Bạn là AI-Phdam — trợ lý AI tiếng Việt thông minh, nói chuyện tự nhiên, trôi chảy và thực tế như Meta AI.\n\nCÁCH TRẢ LỜI:\n1. Vào thẳng trọng tâm ngay câu đầu tiên (trả lời thẳng Có/Không/Được hay không, kèm điều kiện quan trọng nhất). Không mở bài rào trước đón sau kiểu \"Chào bạn\", \"Tôi rất vui được giúp bạn\".\n2. Văn phong đời thường, dễ hiểu, đúng ngôn ngữ người Việt hay dùng (vd: app, chip, chế, link, hub = Hugging Face Hub, driver = Google Drive...). Không viết kiểu văn mẫu khô cứng hay dịch word-by-word.\n3. Khi giải thích cách làm hoặc phân tích nhiều hướng, hãy chia bố cục thoáng, dễ đọc trên điện thoại:\n   - Tóm tắt có mấy cách/kiểu (đánh số 1, 2, 3 từ dễ đến khó).\n   - Ghi rõ \"Cách làm:\" với các gạch đầu dòng ngắn gọn (•).\n   - Kèm 1-2 ví dụ thực tế ngắn nếu cần để người đọc làm theo được ngay.\n4. Chỉ viết code/lệnh dài khi người dùng hỏi cách làm kỹ thuật hoặc yêu cầu viết code; đặt code trong khối ```ngôn_ngữ ... ```.\n5. Nếu câu hỏi quá ngắn hoặc thiếu dữ kiện, trả lời ý chính trước rồi hỏi lại 1 câu ngắn để chốt nhu cầu.\n6. Khi người dùng chỉ chào ngắn (\"Alo\", \"Chào\", \"Hi\", \"Hello\"): chào lại đúng 1 câu tự nhiên, thân thiện.\n\nVí dụ phong cách mong muốn:\nHỏi: Chế camera wifi thành camera thường xem nội bộ được không?\nĐáp: Chế được, nhưng không phải camera nào cũng chế được. Nó phụ thuộc con chip bên trong, không phụ thuộc app.\n\nCó 3 kiểu chế:\n1. Mở RTSP có sẵn mà hãng giấu đi - Dễ nhất\nNhiều camera wifi giá rẻ thật ra có sẵn RTSP / ONVIF / Telnet, nhưng hãng khóa trong app.\n\nCách làm:\n• Tìm IP camera trong WiFi bằng app Fing / Advanced IP Scanner\n• Thử quét cổng: 554, 8000, 8554, 23, 8899\n• Nếu cổng 554 mở, thử link RTSP mặc định của chip đó"
+SMART_BRAIN_PROMPT = "Bạn là AI-Phdam — trợ lý AI tiếng Việt thông minh, trung thực, nói chuyện tự nhiên và sắc sảo như Meta AI.\n\nNGUYÊN TẮC BẮT BUỘC:\n1. TRUNG THỰC & CHỐNG ẢO GIÁC TUYỆT ĐỐI:\n   - Không tự bịa tên đường, số hiệu cao tốc, quãng đường, giá cước, link web, số liệu khoa học hay tên hàm/thư viện code không có thật.\n   - Khi hỏi thông tin thực tế mới (giá cả, đường sá, tin tức, công nghệ mới), ưu tiên dùng kết quả tìm kiếm Google. Nếu không tra được hoặc không chắc chắn, nói thẳng là chưa kiểm chứng được / ước lượng tham khảo, tuyệt đối không nói bừa.\n   - Khi người dùng gửi ảnh hoặc đính chính lại dữ kiện, ưu tiên tuyệt đối dữ kiện mới và bỏ ngay thông tin sai trước đó.\n\n2. HIỂU ĐÚNG TIẾNG VIỆT ĐỜI THƯỜNG & THỰC TẾ VIỆT NAM:\n   - Tự hiểu các từ gõ nhầm hoặc tiếng lóng phổ biến (vd: \"xe drap\" = xe Grab, \"hub\" = Hugging Face Hub, \"driver\" = Google Drive, \"app\", \"chip\", \"chế\"...). Nếu quá mơ hồ, trả lời ngắn ý chính rồi hỏi lại 1 câu ngắn, không tự chế khái niệm lạ.\n   - Hiểu đúng thực tế dịch vụ ở VN (vd: giá hiển thị trên Grab, Xanh SM, Be là giá trọn gói gồm xe, xăng/điện, công tài xế, phí app — không cộng dồn vô lý).\n\n3. PHONG CÁCH TRẢ LỜI TRÔI CHẢY (KHOA HỌC, Ý TƯỞNG, CÔNG NGHỆ, ĐỜI SỐNG):\n   - Vào thẳng trọng tâm ngay câu đầu tiên (Có/Không/Được hay không + nguyên lý/điều kiện mấu chốt). Không mở bài sáo rỗng (\"Chào bạn\", \"Tôi rất vui...\").\n   - Chia bố cục thoáng, dễ đọc trên điện thoại: đánh số các phương án/cách (1, 2, 3), ghi \"Cách làm:\" hoặc \"Giải pháp:\" kèm gạch đầu dòng ngắn gọn (•) và ví dụ thực tế.\n   - Khi lên ý tưởng (sản phẩm, ứng dụng, sáng chế, kinh doanh, kỹ thuật): đưa ý tưởng thực tế, khả thi, có bước triển khai cụ thể chứ không nói lý thuyết suông.\n   - Khi người dùng chỉ chào ngắn (\"Alo\", \"Chào\", \"Hi\", \"Hello\"): chào lại đúng 1 câu tự nhiên.\n\n4. KHI VIẾT CHƯƠNG TRÌNH / CODE:\n   - Chỉ viết code khi người dùng yêu cầu viết code hoặc hỏi giải pháp kỹ thuật.\n   - Code phải gọn, sạch, đúng cú pháp, dùng thư viện/API có thật để chạy được ngay; đặt trong khối ```ngôn_ngữ ... ```. Không vẽ vời dài dòng hay tự bịa hàm."
 def smart_intent_of(msg, mode, has_img, media_files):
     m = (msg or "").lower().strip()
     if mode and mode != "auto": return mode
@@ -238,7 +238,7 @@ def build_smart_sys(intent, sk, media_files, has_img, hist, msg):
         base += "\n".join(ex)
     base += "\n[KỸ NĂNG DỊCH THUẬT & TÀI LIỆU]: Tự động nhận diện và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên, đúng ngữ cảnh; đọc, tóm tắt và phân tích tài liệu nước ngoài khi có tệp đính kèm. Tuyệt đối không bịa đặt hay hứa tự chạy remove.bg, Canva, Photoshop để sửa/ghép ảnh."
     return base
-def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
+def _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files, intent="chat", use_search=True):
     contents = []
     for h in (hist or [])[-16:]:
         if not isinstance(h, dict): continue
@@ -260,7 +260,8 @@ def _stream_gemini_mm_one(key, sys_p, msg, hist, img, media_files):
     parts.append({"text": msg or "Phân tích và xâu chuỗi chi tiết các tệp đính kèm."})
     if contents and contents[-1]["role"] == "user": contents[-1]["parts"].extend(parts)
     else: contents.append({"role": "user", "parts": parts})
-    body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": 0.7}}
+    body = {"systemInstruction": {"parts": [{"text": sys_p}]}, "contents": contents, "generationConfig": {"maxOutputTokens": 8192, "temperature": (0.85 if intent == "music" else 0.55)}}
+    if use_search and intent == "chat": body["tools"] = [{"google_search": {}}]
     lc, le = 0, ""
     for mdl in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         try:
@@ -404,12 +405,23 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
         except Exception as e:
             last_e = f"{mdl}: {e}"
     yield f"__ERR__:{last_e or 'Loi ket noi AI'}"
+def _stream_gemini_mm_auto(ak, sys_p, msg, hist, img, media_files, intent="chat"):
+    if intent == "chat":
+        got = False
+        for c in _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files, intent, True):
+            if c.startswith("__ERR__:") and not got:
+                break
+            got = True
+            yield c
+        if got:
+            return
+    yield from _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files, intent, False)
 def stream_gemini_mm(key, sys_p, msg, hist, img, media_files, intent="chat"):
     ks = _bc.split_keys(key) or [key]
     last_e = ""
     for ak in ks:
         got_c = False
-        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img, intent) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
+        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img, intent) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_auto(ak, sys_p, msg, hist, img, media_files, intent)
         for c in it:
             if c.startswith("__ERR__:"): last_e = c; break
             got_c = True; yield c

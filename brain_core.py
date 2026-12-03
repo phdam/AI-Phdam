@@ -6,7 +6,7 @@ DB_PATH = os.path.join(BASE_DIR, "brain_db.json")
 WS_ROOT = os.path.join(BASE_DIR, "_workspaces")
 os.makedirs(WS_ROOT, exist_ok=True)
 DEFAULT_DB = {"working": [], "episodic": [], "semantic": [], "procedural": [], "project": []}
-PRO_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+PRO_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
 
 def load_db():
     try:
@@ -89,7 +89,7 @@ def call_gemini_once(session, key, sys_p, prompt, temp=0.2, mdl_list=PRO_MODELS,
     for ak in keys:
         if ak.startswith(("gsk_", "sk-or-")):
             url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-            mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b") if ak.startswith("gsk_") else ("openrouter/free",)
+            mdls = ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant") if ak.startswith("gsk_") else ("openrouter/free",)
             for m in mdls:
                 try:
                     r = session.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": m, "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": prompt}], "temperature": temp, "max_tokens": 4096}, timeout=(8, 60))
@@ -183,7 +183,7 @@ def zip_workspace(pid):
 def extract_and_save_skill(session, key, msg, final_ans, force=False):
     rule = "Hãy tóm tắt thành 1 JSON Skill có giá trị thực tế." if force else 'Nếu không phải xã giao và có giá trị kỹ thuật/lập trình, tóm tắt thành 1 JSON; nếu xã giao trả lời: SKIP'
     sk_p = f"Câu hỏi: '{msg[:180]}'\nKết quả đã kiểm chứng:\n{final_ans[:1400]}\n\n{rule}\nĐịnh dạng 1 dòng JSON duy nhất: {{\"type\":\"procedural\",\"title\":\"tên kỹ năng ngắn\",\"body\":\"nguyên lý & các bước chuẩn tối đa 300 ký tự\"}}"
-    sk, _ = call_gemini_once(session, key, "Trích xuất Skill kỹ thuật súc tích dạng JSON.", sk_p, temp=0.1, mdl_list=("gemini-3.5-flash-lite", "gemini-3.6-flash"))
+    sk, _ = call_gemini_once(session, key, "Trích xuất Skill kỹ thuật súc tích dạng JSON.", sk_p, temp=0.1, mdl_list=("gemini-2.5-flash-lite", "gemini-2.5-flash"))
     if sk and "SKIP" not in sk:
         m = re.search(r'\{.*\}', sk, re.DOTALL)
         if m:
@@ -246,20 +246,23 @@ def run_verified_pipeline(session, key, msg, base_sys, role_name, temp):
         ans, pid, _ = run_programmer_pipeline(session, key, msg, base_sys)
         if pid: ans += f"\n\n📦 **[Tải toàn bộ dự án .zip tại đây](/api/download-project/{pid})**"
         return ans, True, ""
-    if is_research_learn(msg):
+    if is_research_learn(msg) and any(k in msg.lower() for k in ("skill", "kỹ năng")):
         import skill_creator as _sc
         ans, pid, ok = _sc.create_or_evolve_skill(session, key, msg, sys.modules[__name__])
         return ans, ok, ""
     mem_ctx = retrieve_memories(msg, k=5)
-    spec_sys = f"{base_sys}\n[VAI TRÒ]: {role_name}.\n{mem_ctx}\nPhân tích sâu, giải pháp/code chạy được ngay. Luôn sẵn sàng sáng tác (bài hát, thơ, văn) và dịch mọi ngôn ngữ sang tiếng Việt tự nhiên khi được yêu cầu."
+    spec_sys = f"{base_sys}\n[VAI TRÒ]: {role_name}.\n{mem_ctx}\nTrả lời thẳng trọng tâm, sâu sắc, thực tế (khoa học công nghệ, ý tưởng, lập trình...). Nếu viết code phải chạy được ngay, không tự bịa hàm/thư viện/số liệu."
     draft, mdl = call_gemini_once(session, key, spec_sys, msg, temp=temp, use_search=True)
     if not draft: return f"⚠️ Không gọi được AI ({mdl})", False, ""
     ok_py, py_err = verify_python_blocks(draft)
-    rev_p = f"YÊU CẦU:\n{msg}\n\nBẢN NHÁP:\n{draft}\n\nKIỂM TRA PYTHON: {'Đạt' if ok_py else py_err}\nNếu đạt trả lời đúng chữ: VERIFIED_OK. Nếu có lỗi viết lại bản hoàn chỉnh."
-    rev, _ = call_gemini_once(session, key, "Bạn là AI Reviewer độc lập.", rev_p, temp=0.15)
-    final_ans = draft if (not rev or "VERIFIED_OK" in rev) else rev
+    if not ok_py:
+        rev_p = f"YÊU CẦU:\n{msg}\n\nBẢN NHÁP:\n{draft}\n\nLỖI PYTHON:\n{py_err}\nHãy sửa đúng lỗi code trên và trả về bản hoàn chỉnh."
+        rev, _ = call_gemini_once(session, key, "Bạn là kỹ sư Python sửa lỗi chính xác.", rev_p, temp=0.2)
+        final_ans = rev or draft
+    else:
+        final_ans = draft
     ok_final, _ = verify_python_blocks(final_ans)
-    saved = extract_and_save_skill(session, key, msg, final_ans, force=False) if ok_final and len(final_ans) > 100 else ""
+    saved = ""
     if saved: final_ans += f"\n\n📚 **Đã tự học Skill mới:** `{saved}`"
     return f"🧠 **{role_name} ({mdl})**\n\n{final_ans}", ok_final, py_err
 
