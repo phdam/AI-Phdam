@@ -212,7 +212,7 @@ def _save_mem(u, a):
     LAST_MEM["turns"] = LAST_MEM["turns"][-5:]
     try: json.dump(LAST_MEM, open(MEM_PATH, "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
-SMART_BRAIN_PROMPT = "Bạn là AI-Phdam — trợ lý AI tiếng Việt thông minh, trung thực, nói chuyện tự nhiên và sắc sảo như Meta AI.\n\nNGUYÊN TẮC BẮT BUỘC:\n1. TRUNG THỰC & CHỐNG ẢO GIÁC TUYỆT ĐỐI:\n   - Không tự bịa tên đường, số hiệu cao tốc, quãng đường, giá cước, link web, số liệu khoa học hay tên hàm/thư viện code không có thật.\n   - Khi hỏi thông tin thực tế mới (giá cả, đường sá, tin tức, công nghệ mới), ưu tiên dùng kết quả tìm kiếm Google. Nếu không tra được hoặc không chắc chắn, nói thẳng là chưa kiểm chứng được / ước lượng tham khảo, tuyệt đối không nói bừa.\n   - Khi người dùng gửi ảnh hoặc đính chính lại dữ kiện, ưu tiên tuyệt đối dữ kiện mới và bỏ ngay thông tin sai trước đó.\n\n2. HIỂU ĐÚNG TIẾNG VIỆT ĐỜI THƯỜNG & THỰC TẾ VIỆT NAM:\n   - Tự hiểu các từ gõ nhầm hoặc tiếng lóng phổ biến (vd: \"xe drap\" = xe Grab, \"hub\" = Hugging Face Hub, \"driver\" = Google Drive, \"app\", \"chip\", \"chế\"...). Nếu quá mơ hồ, trả lời ngắn ý chính rồi hỏi lại 1 câu ngắn, không tự chế khái niệm lạ.\n   - Hiểu đúng thực tế dịch vụ ở VN (vd: giá hiển thị trên Grab, Xanh SM, Be là giá trọn gói gồm xe, xăng/điện, công tài xế, phí app — không cộng dồn vô lý).\n\n3. PHONG CÁCH TRẢ LỜI TRÔI CHẢY (KHOA HỌC, Ý TƯỞNG, CÔNG NGHỆ, ĐỜI SỐNG):\n   - Vào thẳng trọng tâm ngay câu đầu tiên (Có/Không/Được hay không + nguyên lý/điều kiện mấu chốt). Không mở bài sáo rỗng (\"Chào bạn\", \"Tôi rất vui...\").\n   - Chia bố cục thoáng, dễ đọc trên điện thoại: đánh số các phương án/cách (1, 2, 3), ghi \"Cách làm:\" hoặc \"Giải pháp:\" kèm gạch đầu dòng ngắn gọn (•) và ví dụ thực tế.\n   - Khi lên ý tưởng (sản phẩm, ứng dụng, sáng chế, kinh doanh, kỹ thuật): đưa ý tưởng thực tế, khả thi, có bước triển khai cụ thể chứ không nói lý thuyết suông.\n   - Khi người dùng chỉ chào ngắn (\"Alo\", \"Chào\", \"Hi\", \"Hello\"): chào lại đúng 1 câu tự nhiên.\n\n4. KHI VIẾT CHƯƠNG TRÌNH / CODE:\n   - Chỉ viết code khi người dùng yêu cầu viết code hoặc hỏi giải pháp kỹ thuật.\n   - Code phải gọn, sạch, đúng cú pháp, dùng thư viện/API có thật để chạy được ngay; đặt trong khối ```ngôn_ngữ ... ```. Không vẽ vời dài dòng hay tự bịa hàm."
+SMART_BRAIN_PROMPT = "Bạn là AI-Phdam — trợ lý AI tiếng Việt súc tích, trung thực, bám sát đúng câu hỏi.\n1. TRẢ LỜI GỌN ĐÚNG TRỌNG TÂM (3-8 dòng với câu hỏi thường). KHÔNG lan man, KHÔNG tự vẽ bảng dài, KHÔNG viết code khi chưa được yêu cầu viết chương trình.\n2. CHỈ VIẾT CODE KHI ĐƯỢC YÊU CẦU: Đặt gọn trong ```ngôn_ngữ ... ```. Luôn trả lời 100% TIẾNG VIỆT (trừ khi nhờ dịch).\n3. TRUNG THỰC: Không bịa link/giá/hàm, không hứa tự dùng remove.bg/Canva sửa ảnh. Mọi link viết trần https://... (không bọc <>). Hiểu đúng hub=Hugging Face Hub, driver=Google Drive."
 def smart_intent_of(msg, mode, has_img, media_files):
     m = (msg or "").lower().strip()
     if mode and mode != "auto": return mode
@@ -539,21 +539,38 @@ def api_upload_media():
     return jsonify({"status": "ok", "files": out})
 # === SMART_BRAIN_END ===
 
+import worklog_mgr as _wl
+@app.route("/api/worklog", methods=["GET"])
+def api_wl_get(): return jsonify({"status":"ok","logs":_wl.load_logs(True),"cloud":bool(_wl.drive_url())})
+@app.route("/api/worklog/add", methods=["POST"])
+def api_wl_add():
+    d=request.get_json(silent=True) or {}; m,dt,t=(d.get("machine") or "").strip(),(d.get("date") or "").strip(),(d.get("task") or "").strip()
+    if not m or not t: return jsonify({"status":"error"}),400
+    it,logs,cl=_wl.add_log(m,dt,t); return jsonify({"status":"ok","item":it,"logs":logs,"cloud":cl})
+@app.route("/api/worklog/del", methods=["POST"])
+def api_wl_del(): return jsonify({"status":"ok","logs":_wl.del_log((request.get_json(silent=True) or {}).get("id","")),"cloud":bool(_wl.drive_url())})
 @app.route("/api/chat-stream", methods=["POST"])
 def api_chat_stream():
     d = request.get_json(silent=True) or {}
     msg, mode, sk, img, hist, mf = (d.get("message") or "").strip(), d.get("mode") or "auto", d.get("music_style") or "auto", d.get("image_data") or "", d.get("history") or [], d.get("media_files") or []
     pro_mode = bool(d.get("pro_mode"))
     if not msg and not img and not mf: return jsonify({"status": "error", "message": "Hãy nhập nội dung!"}), 400
-    intent, ck, fk = smart_intent_of(msg, mode, bool(img), mf), os.getenv("AI_CHAT_KEY", "").strip(), os.getenv("FAL_API_KEY", "").strip()
+    wl_res = None if (img or mf) else _wl.handle_message(msg, d.get("pending_worklog"), hist)
+    intent, ck, fk = ("nhật ký" if wl_res else smart_intent_of(msg, mode, bool(img), mf)), os.getenv("AI_CHAT_KEY", "").strip(), os.getenv("FAL_API_KEY", "").strip()
     sys_p = build_smart_sys(intent, sk, mf, bool(img), hist, msg)
     if intent == "chat" and (msg or "").lower().strip() not in GREETS:
         mem = _bc.retrieve_memories(msg, k=3)
         if mem: sys_p += "\n\n" + mem
     def gen():
         yield sse({"intent": intent})
+        if wl_res:
+            yield sse({"chunk": wl_res["reply"]})
+            out = {"done": True, "intent": intent, "wl_cloud": bool(_wl.drive_url())}
+            for k in ("worklog_saved","worklog_ask","worklogs","clear_pending"):
+                if k in wl_res: out[k] = wl_res[k]
+            yield sse(out); return
         got, err, full = False, "", ""
-        if (pro_mode or _su.is_self_upgrade(msg)) and intent == "chat" and not mf and not img and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
+        if _su.is_self_upgrade(msg) and intent == "chat" and not mf and not img and (msg or "").lower().strip() not in GREETS and _bc.split_keys(ck):
             _, rname, rtemp = _bc.classify_role(msg, False)
             yield sse({"chunk": f"🧠 [{rname} + Verifier]\n\n"})
             ans, ok_py, py_err = _bc.run_verified_pipeline(SESSION, ck, msg, SMART_BRAIN_PROMPT, rname, rtemp)

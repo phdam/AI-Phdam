@@ -64,7 +64,7 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
     <div style="display:flex;gap:6px"><button class="sbtn" id="bSave" style="flex:1">Lưu Key</button><button class="ibtn" id="bClr">Xóa</button></div>
     <div id="cfgSt" style="font-size:.78rem;margin-top:6px;color:#15803d"></div>
   </div>
-  <div class="ds"><h4>Icon ứng dụng</h4><input type="file" id="icIn" accept="image/*" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" for="icIn" style="display:block;text-align:center">Chọn ảnh làm Icon App</label><div id="icSt" style="font-size:.76rem;color:#15803d;margin-top:5px"></div></div>
+  <div class="ds" id="wlMenuBox"><h4>📒 Nhật ký máy <span id="wlCloudSt" style="font-size:.7rem;font-weight:500"></span></h4><div style="display:flex;gap:5px;margin-bottom:6px"><select id="wlFilt" style="flex:1;padding:5px;border:1px solid #cbd5e1;border-radius:8px;font-size:.78rem"><option value="">Tất cả máy</option></select><button type="button" class="ibtn" id="wlRefBtn" style="font-size:.75rem">Tải lại</button></div><div id="wlList" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;font-size:.77rem"></div></div><div class="ds"><h4>Icon ứng dụng</h4><input type="file" id="icIn" accept="image/*" style="position:fixed;top:-999px;opacity:0"><label class="ibtn" for="icIn" style="display:block;text-align:center">Chọn ảnh làm Icon App</label><div id="icSt" style="font-size:.76rem;color:#15803d;margin-top:5px"></div></div>
   <!-- EXTRA_MENU_START -->
 <div class="ds"><h4>Nhật ký trò chuyện</h4><div id="histList" style="max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:5px"></div></div>
 <div class="ds"><h4>🧠 Bộ nhớ & Kỹ năng AI</h4><div id="brainStat" style="font-size:.78rem;color:#334155;margin-bottom:5px">Đang đồng bộ...</div><div id="brainList" style="max-height:140px;overflow:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:6px"></div><div style="display:flex;gap:5px;flex-wrap:wrap"><button type="button" id="bTeachSkill" class="ibtn" style="flex:1;background:#dbeafe;color:#1d4ed8">🎓 Tự học Skill</button><button type="button" id="bSyncNow" class="ibtn">🔄 Đồng bộ</button><button type="button" id="bBrainView" class="ibtn">Xuất</button><button type="button" id="bBrainClr" class="ibtn" style="color:#b91c1c">Xóa</button></div></div>
@@ -147,11 +147,11 @@ async function send(){
   try{
     const r=await fetch("/api/chat-stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:m,mode,music_style:styleSel.value,image_data:curImg,history:hist})});
     const rd=r.body.getReader(),dec=new TextDecoder("utf-8");let buf="",full="",meta={};
-    while(true){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const ps=buf.split("\n\n");buf=ps.pop();for(const p of ps){if(!p.startsWith("data: "))continue;const d=JSON.parse(p.slice(6));if(d.intent)tg.textContent=d.intent.toUpperCase();if(d.chunk){full+=d.chunk;bd.innerHTML=(window._rAI?window._rAI(full):esc(full));feed.scrollTop=feed.scrollHeight}if(d.done)meta=d}}
+    while(true){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const ps=buf.split("\n\n");buf=ps.pop();for(const p of ps){if(!p.startsWith("data: "))continue;const d=JSON.parse(p.slice(6));if(d.intent)tg.textContent=d.intent.toUpperCase();if(d.chunk){full+=d.chunk;bd.innerHTML=(window._rAI?window._rAI(full):esc(full));feed.scrollTop=feed.scrollHeight}if(d.done){meta=d;if(d.clear_pending)window._pendingWorklog=null;if(d.worklog_ask)window._pendingWorklog=d.worklog_ask;if(Array.isArray(d.worklogs)&&window._renderWLMenu)window._renderWLMenu(d.worklogs,d.wl_cloud);}}}
     hist.push({role:"user",text:m},{role:"ai",text:full});saveD("user",m,"","");saveD("ai",full,tg.textContent,meta.synth);
     addTools(box,full,meta.synth,(meta.img_tools||meta.vid_tools||meta.intent==="image_edit"||meta.intent==="video")?(curImg||window._lastImg||""):"",m);
     if(meta.media){if(meta.media.image_url)box.insertAdjacentHTML("beforeend",`<img class="out" src="${meta.media.image_url}">`);else if(meta.media.status_url)pollMed(meta.media.status_url,meta.media.response_url,box)}
-    if(meta.media_note)box.insertAdjacentHTML("beforeend",`<div style="color:#b45309;margin-top:6px">${esc(meta.media_note)}</div>`);
+    if(meta.worklog_ask){const a=meta.worklog_ask;box.insertAdjacentHTML("beforeend",`<div class="wlAskBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ibtn wlOkBtn" style="background:#16a34a;color:#fff;border-color:#16a34a">✅ OK, lưu Nhật ký ${a.machine}</button><button type="button" class="ibtn wlNoBtn">❌ Không</button></div>`);}if(meta.worklog_saved){box.insertAdjacentHTML("beforeend",`<div style="margin-top:6px"><button type="button" class="ibtn wlUndoBtn" data-id="${meta.worklog_saved.id}" style="font-size:.75rem;color:#b91c1c">↩️ Xóa mục này</button></div>`);}if(meta.media_note)box.insertAdjacentHTML("beforeend",`<div style="color:#b45309;margin-top:6px">${esc(meta.media_note)}</div>`);
   }catch(e){bd.innerHTML="Lỗi: "+esc(e.message)}
   finally{bSend.disabled=false;bSend.textContent="Gửi";feed.scrollTop=feed.scrollHeight}
 }
@@ -306,7 +306,7 @@ fetch("/api/upload-media",{method:"POST",body:fd})).json();
         o.pro_mode = !!window._proMode;
         if(window._sessionFiles && window._sessionFiles.length){ o.media_files=window._sessionFiles; if(!o.message){ o.message="Phân tích và xâu chuỗi chi tiết các tệp đính kèm."; userMsg=o.message; } }
         
-        init = Object.assign({}, init, {body: JSON.stringify(o)});
+        if(window._pendingWorklog)o.pending_worklog=window._pendingWorklog;init = Object.assign({}, init, {body: JSON.stringify(o)});
       }catch(_){}
     }
     const res = await of(u, init);

@@ -12,3 +12,5 @@ _workspaces/
 skills/
 
 _staging/
+worklogs.json
+*.bak*
