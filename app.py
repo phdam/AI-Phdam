@@ -443,6 +443,37 @@ def _img_data_url(media_files, img=""):
     except Exception: pass
     return f"data:{mime};base64," + base64.b64encode(raw_b).decode("ascii")
 
+def _needs_search(msg):
+    m = (msg or "").lower()
+    return bool(re.search(r'(tìm|tra cứu|giá|bao nhiêu|ở đâu|mới nhất|hôm nay|năm 202|so sánh|nên chọn|nên mua|loại nào|tốt nhất|thông số|cấu hình|mã lỗi|cách sửa|chỉnh máy|plc|hmi|biến tần|cảm biến|linh kiện|link|tải|tin tức|quy định|tuyến|đường)', m))
+
+def _img_data_url(media_files, img=""):
+    import base64
+    raw_b, mime = None, "image/jpeg"
+    if img and isinstance(img, str):
+        try:
+            hd, b64 = (img.split(",", 1) if "," in img else ("data:image/jpeg;base64", img))
+            if ":" in hd and ";" in hd: mime = hd.split(";")[0].split(":", 1)[1]
+            raw_b = base64.b64decode(b64)
+        except Exception: raw_b = None
+    if not raw_b:
+        for m in (media_files or []):
+            tp = LOCAL_MEDIA_CACHE.get(m.get("local_id", ""))
+            mm = m.get("mime", "")
+            if tp and os.path.isfile(tp) and (mm.startswith("image/") or os.path.splitext(m.get("name",""))[1].lower() in (".jpg",".jpeg",".png",".webp")):
+                raw_b = open(tp, "rb").read(); mime = mm or "image/jpeg"; break
+    if not raw_b: return ""
+    try:
+        if len(raw_b) > 850000:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(raw_b)).convert("RGB")
+            im.thumbnail((1400, 1400))
+            buf = io.BytesIO(); im.save(buf, format="JPEG", quality=82)
+            raw_b, mime = buf.getvalue(), "image/jpeg"
+    except Exception: pass
+    return f"data:{mime};base64," + base64.b64encode(raw_b).decode("ascii")
+
 def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
     is_groq = ak.startswith("gsk_")
     url = "https://api.groq.com/openai/v1/chat/completions" if is_groq else "https://openrouter.ai/api/v1/chat/completions"
