@@ -412,30 +412,69 @@ def _web_search(msg, hist=None):
             pass
     return "\n".join(out)[:1800]
 
+def _needs_search(msg):
+    m = (msg or "").lower()
+    return bool(re.search(r'(tìm|tra cứu|giá|bao nhiêu|ở đâu|mới nhất|hôm nay|năm 202|so sánh|nên chọn|nên mua|loại nào|tốt nhất|thông số|cấu hình|mã lỗi|cách sửa|chỉnh máy|plc|hmi|biến tần|cảm biến|linh kiện|link|tải|tin tức|quy định|tuyến|đường)', m))
+
+def _img_data_url(media_files, img=""):
+    import base64
+    raw_b, mime = None, "image/jpeg"
+    if img and isinstance(img, str):
+        try:
+            hd, b64 = (img.split(",", 1) if "," in img else ("data:image/jpeg;base64", img))
+            if ":" in hd and ";" in hd: mime = hd.split(";")[0].split(":", 1)[1]
+            raw_b = base64.b64decode(b64)
+        except Exception: raw_b = None
+    if not raw_b:
+        for m in (media_files or []):
+            tp = LOCAL_MEDIA_CACHE.get(m.get("local_id", ""))
+            mm = m.get("mime", "")
+            if tp and os.path.isfile(tp) and (mm.startswith("image/") or os.path.splitext(m.get("name",""))[1].lower() in (".jpg",".jpeg",".png",".webp")):
+                raw_b = open(tp, "rb").read(); mime = mm or "image/jpeg"; break
+    if not raw_b: return ""
+    try:
+        if len(raw_b) > 850000:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(raw_b)).convert("RGB")
+            im.thumbnail((1400, 1400))
+            buf = io.BytesIO(); im.save(buf, format="JPEG", quality=82)
+            raw_b, mime = buf.getvalue(), "image/jpeg"
+    except Exception: pass
+    return f"data:{mime};base64," + base64.b64encode(raw_b).decode("ascii")
+
 def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent="chat"):
-    url = "https://api.groq.com/openai/v1/chat/completions" if ak.startswith("gsk_") else "https://openrouter.ai/api/v1/chat/completions"
-    mdls = ("qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b") if ak.startswith("gsk_") else ("openrouter/free",)
-    doc_txt = "" if intent in ("image_edit", "video") else _extract_doc_text(media_files, img)
-    user_msg = msg or ("Hãy dịch toàn bộ nội dung trên sang tiếng Việt tự nhiên, giữ đúng bố cục và giải thích ngắn gọn." if doc_txt else "Alo")
-    if doc_txt:
-        user_msg = f"{user_msg}\n\n[NỘI DUNG ĐỌC ĐƯỢC TỪ ẢNH/TÀI LIỆU]:\n{doc_txt}"
-    elif intent == "chat":
-        _ws = _web_search(msg, hist)
-        if _ws:
-            user_msg = f"{user_msg}\n\n[NGỮ CẢNH HỘI THOẠI]: Luôn bám sát địa điểm/chủ đề đã nói ở các tin nhắn trên (không hỏi lại địa điểm đã nói, không trả lời ví dụ 5km-10km chung chung nếu đang hỏi đường dài).\n[DỮ LIỆU THAM KHẢO TỪ MẠNG - CHỈ DÙNG SỐ LIỆU KHỚP VỚI CHỦ ĐỀ ĐANG HỎI]:\n{_ws}"
-    msgs = [{"role": "system", "content": sys_p}]
-    for h in (hist or [])[-12:]:
-        if not isinstance(h, dict): continue
-        _rr = h.get("role") or h.get("r") or ""
-        _tt = (h.get("text") or h.get("content") or h.get("msg") or h.get("message") or h.get("t") or "").strip()
-        if _tt:
-            msgs.append({"role": "assistant" if _rr in ("assistant","model","bot","ai") else "user", "content": _tt[:2000]})
-    msgs.append({"role": "user", "content": user_msg})
+    is_groq = ak.startswith("gsk_")
+    url = "https://api.groq.com/openai/v1/chat/completions" if is_groq else "https://openrouter.ai/api/v1/chat/completions"
+    img_url = "" if intent in ("image_edit", "video") else _img_data_url(media_files, img)
+    doc_txt = "" if (intent in ("image_edit", "video") or (not is_groq and img_url)) else _extract_doc_text(media_files, img)
+    user_msg = msg or ("Phân tích kỹ nội dung trong ảnh và trả lời chính xác bằng tiếng Việt." if img_url else ("Tóm tắt và dịch tài liệu này sang tiếng Việt." if doc_txt else "Alo"))
+    if is_groq and img_url and doc_txt:
+        user_msg = f"{user_msg}\n\n[CHÚ Ý QUAN TRỌNG: AI chữ không nhìn trực tiếp được ảnh, chỉ thấy văn bản quét OCR thô bên dưới (có thể bị sai/nhiễu do xoay góc hoặc đọc nhầm chữ watermark như REDMI). TUYỆT ĐỐI KHÔNG tự đoán mò sang điện thoại hay thiết bị khác nếu không chắc. Chỉ phân tích phần đọc rõ được, chỗ nào mờ/nhiễu hãy nói thẳng chưa đọc được và khuyên gắn thêm Key Vision OpenRouter sk-or- hoặc Google.]\n{doc_txt}"
+    elif doc_txt:
+        user_msg = f"{user_msg}\n\n[NỘI DUNG TÀI LIỆU ĐÍNH KÈM]:\n{doc_txt}"
+
+    if not is_groq:
+        mdls = ("google/gemma-3-27b-it:free", "qwen/qwen3-vl-30b-a3b-thinking:free", "nvidia/nemotron-nano-12b-v2-vl:free", "openrouter/free") if img_url else ("openrouter/free",)
+    elif intent == "chat" and not img_url and not media_files and _needs_search(msg):
+        mdls = ("groq/compound", "groq/compound-mini", "openai/gpt-oss-120b", "qwen/qwen3.8-27b")
+    else:
+        mdls = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+
+    msgs = [{"role": "system", "content": sys_p + "\nKhi tìm kiếm hoặc so sánh, đối chiếu đa nguồn, nêu rõ ưu/nhược điểm và chốt phương án tối ưu nhất."}]
+    for h in (hist or [])[-10:]:
+        if isinstance(h, dict) and (h.get("text") or h.get("content")):
+            msgs.append({"role": "assistant" if h.get("role") in ("assistant","model","bot","ai") else "user", "content": (h.get("text") or h.get("content"))[:2000]})
+    if not is_groq and img_url:
+        msgs.append({"role": "user", "content": [{"type": "text", "text": user_msg}, {"type": "image_url", "image_url": {"url": img_url}}]})
+    else:
+        msgs.append({"role": "user", "content": user_msg})
+
     last_e = ""
     for mdl in mdls:
         got_t = False
         try:
-            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.7, "stream": True}, stream=True, timeout=(8, 60)) as r:
+            with SESSION.post(url, headers={"Authorization": f"Bearer {ak}", "Content-Type": "application/json"}, json={"model": mdl, "messages": msgs, "temperature": 0.25, "stream": True}, stream=True, timeout=(10, 65)) as r:
                 if r.status_code != 200:
                     last_e = f"{mdl} HTTP {r.status_code}: {r.text[:80]}"
                     if r.status_code in (401, 403): break
@@ -448,41 +487,25 @@ def _stream_openai_compat(ak, sys_p, msg, hist, media_files=None, img="", intent
                     if pl == "[DONE]": break
                     try:
                         t = (((json.loads(pl).get("choices") or [{}])[0].get("delta") or {}).get("content") or "")
-                        if t:
-                            t = t.replace("\u202f", " ").replace("\u2011", "-")
-                            if "<think>" in t or getattr(r, "_in_think", False):
-                                r._tbuf = getattr(r, "_tbuf", "") + t
-                                r._in_think = True
-                                if "</think>" in r._tbuf:
-                                    t = r._tbuf.split("</think>", 1)[1].lstrip()
-                                    r._in_think = False
-                                    r._tbuf = ""
-                                else:
-                                    t = ""
-                            if t: got_t = True; yield t
+                        if t: got_t = True; yield t
                     except Exception: pass
             if got_t: return
             last_e = f"{mdl} empty"
         except Exception as e:
             last_e = f"{mdl}: {e}"
     yield f"__ERR__:{last_e or 'Loi ket noi AI'}"
-def _stream_gemini_mm_auto(ak, sys_p, msg, hist, img, media_files, intent="chat"):
-    if intent == "chat":
-        got = False
-        for c in _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files, intent, True):
-            if c.startswith("__ERR__:") and not got:
-                break
-            got = True
-            yield c
-        if got:
-            return
-    yield from _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files, intent, False)
+
 def stream_gemini_mm(key, sys_p, msg, hist, img, media_files, intent="chat"):
     ks = _bc.split_keys(key) or [key]
+    has_img = bool(img) or any((m.get("mime") or "").startswith("image/") for m in (media_files or []))
+    if has_img and intent not in ("image_edit", "video"):
+        ks = [k for k in ks if not k.startswith("gsk_")] + [k for k in ks if k.startswith("gsk_")]
+    else:
+        ks = [k for k in ks if k.startswith("gsk_")] + [k for k in ks if not k.startswith("gsk_")]
     last_e = ""
     for ak in ks:
         got_c = False
-        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img, intent) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_auto(ak, sys_p, msg, hist, img, media_files, intent)
+        it = _stream_openai_compat(ak, sys_p, msg, hist, media_files, img, intent) if ak.startswith(("gsk_", "sk-or-")) else _stream_gemini_mm_one(ak, sys_p, msg, hist, img, media_files)
         for c in it:
             if c.startswith("__ERR__:"): last_e = c; break
             got_c = True; yield c
